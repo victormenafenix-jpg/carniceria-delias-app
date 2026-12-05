@@ -109,6 +109,7 @@
           <span class="text-sm">Total pedido (aprox.): <strong>$${Number(pedido.total).toFixed(2)}</strong></span>
           <span class="text-sm">Total real: <strong data-total-real>${pedido.total_real ? '$' + Number(pedido.total_real).toFixed(2) : '—'}</strong></span>
         </div>
+        <div data-comparacion class="text-sm font-bold text-center"></div>
         <button data-save class="w-full bg-primary text-white rounded-md py-2 text-sm font-bold">Guardar peso real</button>
       `;
 
@@ -135,6 +136,8 @@
       card.querySelector('[data-save]').addEventListener('click', async () => {
         const inputs = card.querySelectorAll('[data-peso]');
         let totalReal = 0;
+        let gramosPedidosTotal = 0;
+        let gramosRealTotal = 0;
         let allFilled = true;
         for (const input of inputs) {
           const peso = parseFloat(input.value);
@@ -142,12 +145,29 @@
           const precio = parseFloat(input.dataset.precio);
           const subtotalReal = peso * precio;
           totalReal += subtotalReal;
+          gramosRealTotal += Math.round(peso * 1000);
           await sb.from('pedido_items').update({ peso_real: peso, subtotal_real: subtotalReal }).eq('id', input.dataset.itemId);
         }
+        for (const item of items) { gramosPedidosTotal += Math.round(Number(item.cantidad) * 1000); }
+
         const envio = Number(pedido.costo_envio) || 0;
         const totalConEnvio = totalReal + envio;
         await sb.from('pedidos').update({ total_real: totalConEnvio }).eq('id', pedido.id);
         card.querySelector('[data-total-real]').textContent = '$' + totalConEnvio.toFixed(2);
+
+        const diffPesos = totalConEnvio - Number(pedido.total);
+        const diffGramos = gramosRealTotal - gramosPedidosTotal;
+        const comparacionEl = card.querySelector('[data-comparacion]');
+        if (Math.abs(diffPesos) < 0.01) {
+          comparacionEl.textContent = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó exactamente igual.';
+          comparacionEl.className = 'text-sm font-bold text-center text-gray-600';
+        } else {
+          const masOMenos = diffPesos > 0 ? 'más' : 'menos';
+          comparacionEl.textContent = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó en $' + totalConEnvio.toFixed(2)
+            + ' ($' + Math.abs(diffPesos).toFixed(2) + ' de ' + masOMenos + ', por ' + Math.abs(diffGramos) + ' gramos de ' + masOMenos + ').';
+          comparacionEl.className = 'text-sm font-bold text-center ' + (diffPesos > 0 ? 'text-red-600' : 'text-green-700');
+        }
+
         if (!allFilled) alert('Guardado. Nota: algunos productos quedaron sin peso real capturado.');
       });
 
