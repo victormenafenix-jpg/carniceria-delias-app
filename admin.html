@@ -32,6 +32,41 @@
   const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const UNIDADES = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
+    'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
+  const DECENAS = ['', '', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+  const CENTENAS = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos',
+    'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+
+  function numeroEnLetras(n) {
+    if (n === 0) return 'cero';
+    if (n === 100) return 'cien';
+    let partes = [];
+    if (n >= 100) { partes.push(CENTENAS[Math.floor(n / 100)]); n %= 100; }
+    if (n > 0) {
+      if (n < 20) { partes.push(UNIDADES[n]); }
+      else {
+        const d = Math.floor(n / 10), u = n % 10;
+        if (d === 2 && u > 0) partes.push('veinti' + UNIDADES[u]);
+        else partes.push(DECENAS[d] + (u > 0 ? ' y ' + UNIDADES[u] : ''));
+      }
+    }
+    return partes.join(' ');
+  }
+
+  function pesoEnLetras(valorStr) {
+    const kg = parseFloat(valorStr);
+    if (!kg || kg <= 0) return '';
+    const gramosTotales = Math.round(kg * 1000);
+    const kilos = Math.floor(gramosTotales / 1000);
+    const gramos = gramosTotales % 1000;
+    let texto = '';
+    if (kilos > 0) texto += numeroEnLetras(kilos) + (kilos === 1 ? ' kilo' : ' kilos');
+    if (gramos > 0) texto += (kilos > 0 ? ' con ' : '') + numeroEnLetras(gramos) + ' gramos';
+    if (!texto) texto = 'cero gramos';
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+  }
   const listEl = document.getElementById('pedidos-list');
 
   async function load() {
@@ -80,12 +115,20 @@
       const itemsWrap = card.querySelector('[data-items]');
       for (const item of items) {
         const row = document.createElement('div');
-        row.className = 'flex justify-between items-center gap-2 text-sm';
+        row.className = 'flex flex-col gap-1 border-b pb-2 last:border-b-0';
         row.innerHTML = `
-          <span class="flex-1">${item.productos?.nombre || ''} — pedido: ${Number(item.cantidad)} ${item.productos?.unidad || 'kg'} ($${Number(item.precio_unitario)}/u)</span>
-          <input type="number" step="0.001" min="0" placeholder="peso real" value="${item.peso_real ?? ''}"
-            class="w-24 border rounded px-2 py-1 text-sm" data-peso data-item-id="${item.id}" data-precio="${item.precio_unitario}">
+          <div class="flex justify-between items-center gap-2 text-sm">
+            <span class="flex-1">${item.productos?.nombre || ''} — pedido: ${Number(item.cantidad)} ${item.productos?.unidad || 'kg'} ($${Number(item.precio_unitario)}/u)</span>
+            <input type="number" step="0.001" min="0" placeholder="peso real" value="${item.peso_real ?? ''}"
+              class="w-24 border rounded px-2 py-1 text-sm" data-peso data-item-id="${item.id}" data-precio="${item.precio_unitario}">
+          </div>
+          <div data-peso-letras class="text-right text-lg font-bold text-gold" style="color:#B8860B;"></div>
         `;
+        const input = row.querySelector('[data-peso]');
+        const letrasEl = row.querySelector('[data-peso-letras]');
+        const updateLetras = () => { letrasEl.textContent = pesoEnLetras(input.value); };
+        input.addEventListener('input', updateLetras);
+        updateLetras();
         itemsWrap.appendChild(row);
       }
 
