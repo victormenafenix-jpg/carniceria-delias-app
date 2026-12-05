@@ -55,6 +55,16 @@
       </ul>
     </div>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4">
+      <label class="text-sm font-bold block mb-1">Liga para calificarnos en Google Maps</label>
+      <input type="text" id="liga-maps" class="w-full border rounded px-2 py-1 text-sm" placeholder="https://g.page/r/.../review">
+      <div class="flex items-center gap-2 mt-2">
+        <button id="guardar-liga-maps" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar liga</button>
+        <span id="liga-maps-guardado-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
+      </div>
+      <p class="text-xs text-gray-500 mt-2">Esta liga se ofrece al cliente después de que responde la encuesta del pedido, solo si no la ha usado antes.</p>
+    </div>
+
     <div id="pedidos-list" class="flex flex-col gap-4">
       <p class="text-gray-500">Cargando pedidos…</p>
     </div>
@@ -101,6 +111,7 @@
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let negocioId = null;
   let mensajeNotaActual = 'Gracias por tu preferencia.';
+  let ligaMapsActual = '';
 
   const UNIDADES = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
     'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
@@ -149,13 +160,17 @@
   const listEl = document.getElementById('pedidos-list');
   const mensajeTextarea = document.getElementById('mensaje-nota');
 
+  const ligaMapsInput = document.getElementById('liga-maps');
+
   async function cargarNegocio() {
-    const { data, error } = await sb.from('negocios').select('id, mensaje_nota').eq('slug', NEGOCIO_SLUG).single();
+    const { data, error } = await sb.from('negocios').select('id, mensaje_nota, liga_resena_google').eq('slug', NEGOCIO_SLUG).single();
     if (!error && data) {
       negocioId = data.id;
       mensajeNotaActual = data.mensaje_nota || mensajeNotaActual;
+      ligaMapsActual = data.liga_resena_google || '';
     }
     mensajeTextarea.value = mensajeNotaActual;
+    ligaMapsInput.value = ligaMapsActual;
   }
 
   document.getElementById('guardar-mensaje').addEventListener('click', async () => {
@@ -168,6 +183,17 @@
     ok.classList.remove('hidden');
     setTimeout(() => ok.classList.add('hidden'), 2000);
     load();
+  });
+
+  document.getElementById('guardar-liga-maps').addEventListener('click', async () => {
+    const nueva = ligaMapsInput.value.trim();
+    ligaMapsActual = nueva;
+    if (negocioId) {
+      await sb.from('negocios').update({ liga_resena_google: nueva || null }).eq('id', negocioId);
+    }
+    const ok = document.getElementById('liga-maps-guardado-ok');
+    ok.classList.remove('hidden');
+    setTimeout(() => ok.classList.add('hidden'), 2000);
   });
 
   function mensajePersonalizado(pedido) {
@@ -254,6 +280,8 @@
         <div data-comparacion class="text-sm font-bold text-center"></div>
         <button data-save class="w-full bg-primary text-white rounded-md py-2 text-sm font-bold">Guardar peso real</button>
         <div data-nota class="bg-gray-50 border rounded-md p-3 text-sm"></div>
+        <button data-copiar-liga class="w-full border border-primary text-primary rounded-md py-1.5 text-xs font-bold">Copiar link de calificación (para WhatsApp)</button>
+        <span data-liga-copiada class="hidden text-xs text-green-700 text-center">Link copiado ✓</span>
       `;
 
       const itemsWrap = card.querySelector('[data-items]');
@@ -282,6 +310,18 @@
       }
 
       renderNota(card.querySelector('[data-nota]'), pedido, items);
+
+      card.querySelector('[data-copiar-liga]').addEventListener('click', async () => {
+        const liga = `${location.origin}/calificar.html?pedido=${pedido.id}`;
+        try {
+          await navigator.clipboard.writeText(liga);
+        } catch (e) {
+          prompt('Copia este link:', liga);
+        }
+        const aviso = card.querySelector('[data-liga-copiada]');
+        aviso.classList.remove('hidden');
+        setTimeout(() => aviso.classList.add('hidden'), 2000);
+      });
 
       card.querySelector('[data-save]').addEventListener('click', async () => {
         const inputs = card.querySelectorAll('[data-peso]');

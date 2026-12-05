@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carnicería D'Elías — Califica tu pedido</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { colors: { primary: '#1B4332', 'primary-dark': '#012D1D', gold: '#C89D3C' } } }
+  }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  body { font-family: sans-serif; }
+  .estrella { font-size: 2rem; line-height: 1; cursor: pointer; color: #D1D5DB; }
+  .estrella.activa { color: #C89D3C; }
+</style>
+</head>
+<body class="bg-gray-50 text-[#1A1C1A] antialiased">
+  <div class="max-w-md mx-auto p-4">
+    <header class="bg-primary-dark text-white px-4 py-4 rounded-lg mb-4 text-center">
+      <h1 class="text-lg font-bold">Carnicería D'Elías</h1>
+      <p class="text-sm text-gray-200">Tu opinión nos ayuda a mejorar</p>
+    </header>
+
+    <div id="cargando" class="bg-white rounded-lg shadow p-4 text-center text-gray-500">Cargando…</div>
+
+    <div id="form-wrap" class="hidden flex flex-col gap-4">
+      <div id="bloque-calificacion" class="bg-white rounded-lg shadow p-4 flex flex-col gap-4 hidden">
+        <div>
+          <p class="font-bold text-sm mb-1">¿Cómo quedó tu producto? (ej. la carne)</p>
+          <div data-estrellas="producto" class="flex gap-1"></div>
+        </div>
+        <div>
+          <p class="font-bold text-sm mb-1">¿Qué tan de acuerdo estás con el tiempo en que se surtió tu pedido?</p>
+          <div data-estrellas="tiempo" class="flex gap-1"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-lg shadow p-4 flex flex-col gap-2">
+        <label class="font-bold text-sm">¿Alguna sugerencia? (opcional)</label>
+        <textarea id="sugerencia" rows="3" class="w-full border rounded px-2 py-1 text-sm" placeholder="Escribe aquí tu sugerencia o comentario"></textarea>
+      </div>
+
+      <button id="btn-enviar" class="w-full bg-primary text-white rounded-md py-2.5 text-sm font-bold">Enviar</button>
+    </div>
+
+    <div id="gracias" class="hidden flex flex-col gap-4">
+      <div class="bg-white rounded-lg shadow p-4 text-center">
+        <p class="font-bold">¡Gracias por tu opinión!</p>
+      </div>
+      <a id="btn-maps" href="#" target="_blank" rel="noopener"
+        class="hidden w-full text-center bg-gold text-white rounded-md py-2.5 text-sm font-bold" style="background:#C89D3C;">
+        Califícanos en Google Maps
+      </a>
+    </div>
+
+    <div id="error" class="hidden bg-white rounded-lg shadow p-4 text-center text-red-600 text-sm"></div>
+  </div>
+
+<script>
+(function () {
+  const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
+  const NEGOCIO_SLUG = 'carniceria-delias';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const params = new URLSearchParams(location.search);
+  const pedidoId = params.get('pedido');
+  let clienteIdParam = params.get('cliente');
+
+  const cargando = document.getElementById('cargando');
+  const formWrap = document.getElementById('form-wrap');
+  const bloqueCalificacion = document.getElementById('bloque-calificacion');
+  const gracias = document.getElementById('gracias');
+  const errorEl = document.getElementById('error');
+  const btnMaps = document.getElementById('btn-maps');
+
+  function mostrarError(msg) {
+    cargando.classList.add('hidden');
+    errorEl.textContent = msg;
+    errorEl.classList.remove('hidden');
+  }
+
+  function crearEstrellas(contenedor) {
+    let valor = 0;
+    const estrellas = [];
+    for (let i = 1; i <= 5; i++) {
+      const s = document.createElement('span');
+      s.className = 'estrella';
+      s.textContent = '★';
+      s.addEventListener('click', () => {
+        valor = i;
+        estrellas.forEach((el, idx) => el.classList.toggle('activa', idx < valor));
+      });
+      estrellas.push(s);
+      contenedor.appendChild(s);
+    }
+    return { get valor() { return valor; } };
+  }
+
+  let negocio = null;
+  let cliente = null;
+  let pedido = null;
+  let estrellasProducto = null;
+  let estrellasTiempo = null;
+
+  async function init() {
+    const { data: negocios } = await sb.from('negocios').select('id, liga_resena_google').eq('slug', NEGOCIO_SLUG).limit(1);
+    negocio = negocios && negocios[0];
+
+    if (pedidoId) {
+      const { data: p, error } = await sb.from('pedidos').select('id, cliente_id, clientes(id, resena_clic_en)').eq('id', pedidoId).single();
+      if (error || !p) { mostrarError('No encontramos ese pedido.'); return; }
+      pedido = p;
+      cliente = p.clientes || null;
+      if (cliente) clienteIdParam = cliente.id;
+      bloqueCalificacion.classList.remove('hidden');
+      estrellasProducto = crearEstrellas(document.querySelector('[data-estrellas="producto"]'));
+      estrellasTiempo = crearEstrellas(document.querySelector('[data-estrellas="tiempo"]'));
+    } else if (clienteIdParam) {
+      const { data: c } = await sb.from('clientes').select('id, resena_clic_en').eq('id', clienteIdParam).single();
+      cliente = c || null;
+    }
+
+    cargando.classList.add('hidden');
+    formWrap.classList.remove('hidden');
+  }
+
+  document.getElementById('btn-enviar').addEventListener('click', async () => {
+    const sugerencia = document.getElementById('sugerencia').value.trim();
+    const row = {
+      pedido_id: pedidoId || null,
+      cliente_id: clienteIdParam || null,
+      calificacion_producto: estrellasProducto ? (estrellasProducto.valor || null) : null,
+      calificacion_tiempo: estrellasTiempo ? (estrellasTiempo.valor || null) : null,
+      sugerencia: sugerencia || null,
+    };
+    await sb.from('pedido_calificaciones').insert(row);
+
+    formWrap.classList.add('hidden');
+    gracias.classList.remove('hidden');
+
+    const yaCalifico = cliente && cliente.resena_clic_en;
+    if (negocio && negocio.liga_resena_google && cliente && !yaCalifico) {
+      btnMaps.href = negocio.liga_resena_google;
+      btnMaps.classList.remove('hidden');
+      btnMaps.addEventListener('click', async () => {
+        await sb.from('clientes').update({ resena_clic_en: new Date().toISOString() }).eq('id', cliente.id);
+      }, { once: true });
+    }
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
