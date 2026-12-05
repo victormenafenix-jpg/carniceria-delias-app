@@ -201,12 +201,12 @@
           ? (estaEnModoGramos() ? Math.round(Number(item.peso_real) * 1000) : Number(item.peso_real))
           : '';
         const step = estaEnModoGramos() ? '1' : '0.001';
-        const placeholder = estaEnModoGramos() ? 'peso en gramos' : 'peso en kg';
+        const placeholder = estaEnModoGramos() ? 'gramos' : 'kilos';
         row.innerHTML = `
           <div class="flex justify-between items-center gap-2 text-sm">
             <span class="flex-1">${item.productos?.nombre || ''} — pedido: ${Number(item.cantidad)} ${item.productos?.unidad || 'kg'} ($${Number(item.precio_unitario)}/u)</span>
             <input type="number" step="${step}" min="0" placeholder="${placeholder}" value="${valorPrevio}"
-              class="w-28 border rounded px-2 py-1 text-sm" data-peso data-item-id="${item.id}" data-precio="${item.precio_unitario}">
+              class="w-32 border rounded px-2 py-1 text-sm" data-peso data-item-id="${item.id}" data-precio="${item.precio_unitario}">
           </div>
           <div data-peso-letras class="text-right text-lg font-bold text-gold" style="color:#B8860B;"></div>
         `;
