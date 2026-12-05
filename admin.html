@@ -22,6 +22,14 @@
       <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. Página temporal, sin contraseña — no compartas este link.</p>
     </header>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4">
+      <label class="text-sm font-bold flex items-center gap-2">
+        <input type="checkbox" id="modo-gramos" checked class="w-4 h-4">
+        Capturar peso en gramos
+      </label>
+      <p class="text-xs text-gray-500 mt-1">Activado: escribe el peso en gramos (ej. 550). Desactivado: escribe en kilos (ej. 1.350 = 1 kilo 350 gramos).</p>
+    </div>
+
     <div id="pedidos-list" class="flex flex-col gap-4">
       <p class="text-gray-500">Cargando pedidos…</p>
     </div>
@@ -55,10 +63,9 @@
     return partes.join(' ');
   }
 
-  function pesoEnLetras(valorStr) {
-    const kg = parseFloat(valorStr);
-    if (!kg || kg <= 0) return '';
-    const gramosTotales = Math.round(kg * 1000);
+  function pesoEnLetrasDesdeGramos(gramosTotales) {
+    if (!gramosTotales || gramosTotales <= 0) return '';
+    gramosTotales = Math.round(gramosTotales);
     const kilos = Math.floor(gramosTotales / 1000);
     const gramos = gramosTotales % 1000;
     let texto = '';
@@ -67,6 +74,17 @@
     if (!texto) texto = 'cero gramos';
     return texto.charAt(0).toUpperCase() + texto.slice(1);
   }
+
+  const modoGramosCheckbox = document.getElementById('modo-gramos');
+  const estaEnModoGramos = () => modoGramosCheckbox.checked;
+
+  // Convierte lo que el usuario escribió (en el modo actual) a gramos totales.
+  function gramosDesdeInput(valorStr) {
+    const v = parseFloat(valorStr);
+    if (!v || v <= 0) return 0;
+    return estaEnModoGramos() ? Math.round(v) : Math.round(v * 1000);
+  }
+
   const listEl = document.getElementById('pedidos-list');
 
   async function load() {
@@ -118,17 +136,22 @@
       for (const item of items) {
         const row = document.createElement('div');
         row.className = 'flex flex-col gap-1 border-b pb-2 last:border-b-0';
+        const valorPrevio = item.peso_real != null
+          ? (estaEnModoGramos() ? Math.round(Number(item.peso_real) * 1000) : Number(item.peso_real))
+          : '';
+        const step = estaEnModoGramos() ? '1' : '0.001';
+        const placeholder = estaEnModoGramos() ? 'peso en gramos' : 'peso en kg';
         row.innerHTML = `
           <div class="flex justify-between items-center gap-2 text-sm">
             <span class="flex-1">${item.productos?.nombre || ''} — pedido: ${Number(item.cantidad)} ${item.productos?.unidad || 'kg'} ($${Number(item.precio_unitario)}/u)</span>
-            <input type="number" step="0.001" min="0" placeholder="peso real" value="${item.peso_real ?? ''}"
-              class="w-24 border rounded px-2 py-1 text-sm" data-peso data-item-id="${item.id}" data-precio="${item.precio_unitario}">
+            <input type="number" step="${step}" min="0" placeholder="${placeholder}" value="${valorPrevio}"
+              class="w-28 border rounded px-2 py-1 text-sm" data-peso data-item-id="${item.id}" data-precio="${item.precio_unitario}">
           </div>
           <div data-peso-letras class="text-right text-lg font-bold text-gold" style="color:#B8860B;"></div>
         `;
         const input = row.querySelector('[data-peso]');
         const letrasEl = row.querySelector('[data-peso-letras]');
-        const updateLetras = () => { letrasEl.textContent = pesoEnLetras(input.value); };
+        const updateLetras = () => { letrasEl.textContent = pesoEnLetrasDesdeGramos(gramosDesdeInput(input.value)); };
         input.addEventListener('input', updateLetras);
         updateLetras();
         itemsWrap.appendChild(row);
@@ -141,13 +164,14 @@
         let gramosRealTotal = 0;
         let allFilled = true;
         for (const input of inputs) {
-          const peso = parseFloat(input.value);
-          if (!peso || peso <= 0) { allFilled = false; continue; }
+          const gramos = gramosDesdeInput(input.value);
+          if (!gramos || gramos <= 0) { allFilled = false; continue; }
+          const pesoKg = gramos / 1000;
           const precio = parseFloat(input.dataset.precio);
-          const subtotalReal = peso * precio;
+          const subtotalReal = pesoKg * precio;
           totalReal += subtotalReal;
-          gramosRealTotal += Math.round(peso * 1000);
-          await sb.from('pedido_items').update({ peso_real: peso, subtotal_real: subtotalReal }).eq('id', input.dataset.itemId);
+          gramosRealTotal += gramos;
+          await sb.from('pedido_items').update({ peso_real: pesoKg, subtotal_real: subtotalReal }).eq('id', input.dataset.itemId);
         }
         for (const item of items) { gramosPedidosTotal += Math.round(Number(item.cantidad) * 1000); }
 
@@ -180,6 +204,7 @@
     }
   }
 
+  modoGramosCheckbox.addEventListener('change', load);
   load();
 })();
 </script>
