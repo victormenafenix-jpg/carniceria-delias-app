@@ -16,10 +16,20 @@
 </style>
 </head>
 <body class="bg-gray-50 text-[#1A1C1A] antialiased">
-  <div class="max-w-2xl mx-auto p-4">
+  <div id="login-gate" class="max-w-sm mx-auto p-4 mt-20">
+    <div class="bg-white rounded-lg shadow p-5 flex flex-col gap-3">
+      <p class="font-bold text-lg">Panel interno — Carnicería D'Elías</p>
+      <p class="text-sm text-gray-500">Escribe la clave para entrar.</p>
+      <input type="password" id="clave-input" class="border rounded px-3 py-2 text-sm" placeholder="Clave">
+      <button id="clave-entrar" class="bg-primary text-white rounded-md py-2 text-sm font-bold">Entrar</button>
+      <p id="clave-error" class="text-xs text-red-600 hidden">Clave incorrecta.</p>
+    </div>
+  </div>
+
+  <div id="panel-content" class="max-w-2xl mx-auto p-4" style="display:none;">
     <header class="bg-primary-dark text-white px-4 py-4 rounded-lg mb-4">
       <h1 class="text-xl font-bold">Panel interno — Carnicería D'Elías</h1>
-      <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. Página temporal, sin contraseña — no compartas este link.</p>
+      <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. No compartas este link ni la clave.</p>
     </header>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4">
@@ -52,6 +62,39 @@
 
 <script>
 (function () {
+  const CLAVE_PANEL = 'delias2026';
+  const loginGate = document.getElementById('login-gate');
+  const panelContent = document.getElementById('panel-content');
+  const claveInput = document.getElementById('clave-input');
+  const claveError = document.getElementById('clave-error');
+
+  function mostrarPanel() {
+    loginGate.style.display = 'none';
+    panelContent.style.display = '';
+  }
+
+  if (localStorage.getItem('delias_admin_ok') === '1') {
+    mostrarPanel();
+  } else {
+    document.getElementById('clave-entrar').addEventListener('click', intentarEntrar);
+    claveInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') intentarEntrar(); });
+    claveInput.focus();
+  }
+
+  function intentarEntrar() {
+    if (claveInput.value === CLAVE_PANEL) {
+      localStorage.setItem('delias_admin_ok', '1');
+      location.reload();
+    } else {
+      claveError.classList.remove('hidden');
+    }
+  }
+})();
+</script>
+
+<script>
+(function () {
+  if (localStorage.getItem('delias_admin_ok') !== '1') return;
   const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
   const NEGOCIO_SLUG = 'carniceria-delias';
