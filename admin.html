@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carnicería D'Elías — Panel (peso real)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { colors: { primary: '#1B4332', 'primary-dark': '#012D1D', gold: '#C89D3C' } } }
+  }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  body { font-family: sans-serif; }
+</style>
+</head>
+<body class="bg-gray-50 text-[#1A1C1A] antialiased">
+  <div class="max-w-2xl mx-auto p-4">
+    <header class="bg-primary-dark text-white px-4 py-4 rounded-lg mb-4">
+      <h1 class="text-xl font-bold">Panel interno — Carnicería D'Elías</h1>
+      <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. Página temporal, sin contraseña — no compartas este link.</p>
+    </header>
+
+    <div id="pedidos-list" class="flex flex-col gap-4">
+      <p class="text-gray-500">Cargando pedidos…</p>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const listEl = document.getElementById('pedidos-list');
+
+  async function load() {
+    const { data: pedidos, error } = await sb
+      .from('pedidos')
+      .select('*, clientes(nombre, telefono), direcciones(direccion)')
+      .order('creado_en', { ascending: false })
+      .limit(20);
+
+    if (error) {
+      listEl.innerHTML = '<p class="text-red-600">Error al cargar pedidos: ' + error.message + '</p>';
+      return;
+    }
+    if (!pedidos.length) {
+      listEl.innerHTML = '<p class="text-gray-500">No hay pedidos todavía.</p>';
+      return;
+    }
+
+    listEl.innerHTML = '';
+    for (const pedido of pedidos) {
+      const { data: items } = await sb
+        .from('pedido_items')
+        .select('*, productos(nombre, unidad)')
+        .eq('pedido_id', pedido.id);
+
+      const card = document.createElement('div');
+      card.className = 'bg-white rounded-lg shadow p-4 flex flex-col gap-3';
+      const fecha = new Date(pedido.creado_en).toLocaleString('es-MX');
+      card.innerHTML = `
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="font-bold">Folio #${pedido.folio} — ${pedido.clientes?.nombre || ''}</p>
+            <p class="text-xs text-gray-500">${pedido.clientes?.telefono || ''} · ${fecha}</p>
+            <p class="text-xs text-gray-500">${pedido.direcciones?.direccion || ''}</p>
+          </div>
+          <span class="text-xs bg-gold-container text-[#402D00] rounded-full px-2 py-1">${pedido.estatus || 'Entró'}</span>
+        </div>
+        <div class="flex flex-col gap-2" data-items></div>
+        <div class="flex justify-between items-center border-t pt-2">
+          <span class="text-sm">Total pedido (aprox.): <strong>$${Number(pedido.total).toFixed(2)}</strong></span>
+          <span class="text-sm">Total real: <strong data-total-real>${pedido.total_real ? '$' + Number(pedido.total_real).toFixed(2) : '—'}</strong></span>
+        </div>
+        <button data-save class="w-full bg-primary text-white rounded-md py-2 text-sm font-bold">Guardar peso real</button>
+      `;
+
+      const itemsWrap = card.querySelector('[data-items]');
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'flex justify-between items-center gap-2 text-sm';
+        row.innerHTML = `
+          <span class="flex-1">${item.productos?.nombre || ''} — pedido: ${Number(item.cantidad)} ${item.productos?.unidad || 'kg'} ($${Number(item.precio_unitario)}/u)</span>
+          <input type="number" step="0.001" min="0" placeholder="peso real" value="${item.peso_real ?? ''}"
+            class="w-24 border rounded px-2 py-1 text-sm" data-peso data-item-id="${item.id}" data-precio="${item.precio_unitario}">
+        `;
+        itemsWrap.appendChild(row);
+      }
+
+      card.querySelector('[data-save]').addEventListener('click', async () => {
+        const inputs = card.querySelectorAll('[data-peso]');
+        let totalReal = 0;
+        let allFilled = true;
+        for (const input of inputs) {
+          const peso = parseFloat(input.value);
+          if (!peso || peso <= 0) { allFilled = false; continue; }
+          const precio = parseFloat(input.dataset.precio);
+          const subtotalReal = peso * precio;
+          totalReal += subtotalReal;
+          await sb.from('pedido_items').update({ peso_real: peso, subtotal_real: subtotalReal }).eq('id', input.dataset.itemId);
+        }
+        const envio = Number(pedido.costo_envio) || 0;
+        const totalConEnvio = totalReal + envio;
+        await sb.from('pedidos').update({ total_real: totalConEnvio }).eq('id', pedido.id);
+        card.querySelector('[data-total-real]').textContent = '$' + totalConEnvio.toFixed(2);
+        if (!allFilled) alert('Guardado. Nota: algunos productos quedaron sin peso real capturado.');
+      });
+
+      listEl.appendChild(card);
+    }
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>
