@@ -125,7 +125,9 @@
     <div class="w-full max-w-sm bg-white rounded-lg p-6 flex flex-col items-center gap-3 text-center">
       <span class="material-symbols-outlined text-5xl text-primary">check_circle</span>
       <h2 class="font-display text-xl">¡Pedido enviado!</h2>
-      <p class="text-sm text-gray-600">Tu folio es <strong id="folio-display">—</strong>. La carnicería lo va a revisar y confirmar el precio final según el peso real.</p>
+      <p class="text-sm text-gray-600">Tu folio es <strong id="folio-display">—</strong>.</p>
+      <p class="text-lg font-bold text-primary">Total aproximado: <span id="total-aprox-display">—</span></p>
+      <p class="text-xs text-gray-500">Este costo es aproximado: puede variar unos gramos según el corte o la preparación de tu pedido. En tu nota vas a ver el peso exacto de cada producto.</p>
       <button id="close-success" class="w-full bg-primary text-white rounded-md py-2.5 text-sm font-bold mt-2">Cerrar</button>
     </div>
   </div>
@@ -357,6 +359,7 @@
       if (iErr) throw iErr;
 
       el('folio-display').textContent = '#' + pedido.folio;
+      el('total-aprox-display').textContent = '$' + (productsTotal + envio).toFixed(2);
       el('checkout-modal').classList.add('hidden');
       el('success-modal').classList.remove('hidden');
       cart = {};
