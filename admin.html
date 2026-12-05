@@ -239,6 +239,14 @@
           <span class="text-xs bg-gold-container text-[#402D00] rounded-full px-2 py-1">${pedido.estatus || 'Entró'}</span>
         </div>
         <div class="flex flex-col gap-2" data-items></div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="text-xs text-gray-600">Atendido por
+            <input type="text" data-atendido value="${pedido.atendido_por || ''}" placeholder="nombre" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
+          </label>
+          <label class="text-xs text-gray-600">Repartidor
+            <input type="text" data-repartidor value="${pedido.repartidor_nombre || ''}" placeholder="nombre" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
+          </label>
+        </div>
         <div class="flex justify-between items-center border-t pt-2">
           <span class="text-sm">Total pedido (aprox.): <strong>$${Number(pedido.total).toFixed(2)}</strong></span>
           <span class="text-sm">Total real: <strong data-total-real>${pedido.total_real ? '$' + Number(pedido.total_real).toFixed(2) : '—'}</strong></span>
@@ -297,8 +305,16 @@
 
         const envio = Number(pedido.costo_envio) || 0;
         const totalConEnvio = totalReal + envio;
-        await sb.from('pedidos').update({ total_real: totalConEnvio }).eq('id', pedido.id);
+        const atendidoPor = card.querySelector('[data-atendido]').value.trim();
+        const repartidorNombre = card.querySelector('[data-repartidor]').value.trim();
+        await sb.from('pedidos').update({
+          total_real: totalConEnvio,
+          atendido_por: atendidoPor || null,
+          repartidor_nombre: repartidorNombre || null,
+        }).eq('id', pedido.id);
         pedido.total_real = totalConEnvio;
+        pedido.atendido_por = atendidoPor;
+        pedido.repartidor_nombre = repartidorNombre;
         card.querySelector('[data-total-real]').textContent = '$' + totalConEnvio.toFixed(2);
         renderNota(card.querySelector('[data-nota]'), pedido, items);
 
