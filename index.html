@@ -109,6 +109,15 @@
       <label class="text-sm font-bold">Dirección de entrega
         <textarea id="cliente-direccion" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm" placeholder="Calle, número, colonia, referencias"></textarea>
       </label>
+      <label class="text-sm font-bold">¿Cuánto autorizas de variación en el peso?
+        <select id="tolerancia-grs" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
+          <option value="50">Hasta 50 gramos de más o de menos</option>
+          <option value="75">Hasta 75 gramos de más o de menos</option>
+          <option value="100" selected>Hasta 100 gramos de más o de menos</option>
+          <option value="150">Hasta 150 gramos de más o de menos</option>
+        </select>
+        <span class="text-xs text-gray-500 block mt-1">El peso exacto a veces no se logra sin cortar una pieza a la mitad. Esto ayuda a la carnicería a darte un corte más parejo.</span>
+      </label>
       <label class="text-sm font-bold">Notas del pedido (opcional)
         <textarea id="pedido-notas" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm" placeholder="Indicaciones especiales"></textarea>
       </label>
@@ -336,6 +345,7 @@
 
       const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * parseFloat(item.producto.precio), 0);
       const envio = 35;
+      const toleranciaGrs = parseInt(el('tolerancia-grs').value, 10);
       const { data: pedido, error: pErr } = await sb.from('pedidos').insert({
         negocio_id: negocio.id,
         sucursal_id: sucursalActivaId,
@@ -344,7 +354,8 @@
         notas: notas || null,
         subtotal: productsTotal,
         costo_envio: envio,
-        total: productsTotal + envio
+        total: productsTotal + envio,
+        tolerancia_grs: toleranciaGrs
       }).select().single();
       if (pErr) throw pErr;
 

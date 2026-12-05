@@ -101,6 +101,7 @@
             <p class="font-bold">Folio #${pedido.folio} — ${pedido.clientes?.nombre || ''}</p>
             <p class="text-xs text-gray-500">${pedido.clientes?.telefono || ''} · ${fecha}</p>
             <p class="text-xs text-gray-500">${pedido.direcciones?.direccion || ''}</p>
+            ${pedido.tolerancia_grs ? `<p class="text-xs font-bold" style="color:#B8860B;">Cliente autorizó hasta ${pedido.tolerancia_grs} grs de más o de menos</p>` : ''}
           </div>
           <span class="text-xs bg-gold-container text-[#402D00] rounded-full px-2 py-1">${pedido.estatus || 'Entró'}</span>
         </div>
@@ -163,8 +164,12 @@
           comparacionEl.className = 'text-sm font-bold text-center text-gray-600';
         } else {
           const masOMenos = diffPesos > 0 ? 'más' : 'menos';
-          comparacionEl.textContent = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó en $' + totalConEnvio.toFixed(2)
+          let texto = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó en $' + totalConEnvio.toFixed(2)
             + ' ($' + Math.abs(diffPesos).toFixed(2) + ' de ' + masOMenos + ', por ' + Math.abs(diffGramos) + ' gramos de ' + masOMenos + ').';
+          if (pedido.tolerancia_grs && Math.abs(diffGramos) > pedido.tolerancia_grs) {
+            texto += ' ⚠️ Esto se pasa de los ' + pedido.tolerancia_grs + ' grs que el cliente autorizó.';
+          }
+          comparacionEl.textContent = texto;
           comparacionEl.className = 'text-sm font-bold text-center ' + (diffPesos > 0 ? 'text-red-600' : 'text-green-700');
         }
 
