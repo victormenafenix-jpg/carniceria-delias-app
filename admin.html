@@ -37,6 +37,12 @@
         <button id="guardar-mensaje" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar mensaje</button>
         <span id="mensaje-guardado-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
       </div>
+      <p class="text-xs text-gray-500 mt-2">Escribe <strong>{nombre}</strong> donde quieras que aparezca el nombre del cliente. Ejemplos:</p>
+      <ul class="text-xs text-gray-500 list-disc list-inside">
+        <li>Gracias, {nombre}, por tu preferencia.</li>
+        <li>{nombre}, gracias por tu compra. ¡Te esperamos pronto!</li>
+        <li>Gracias por confiar en nosotros, {nombre}.</li>
+      </ul>
     </div>
 
     <div id="pedidos-list" class="flex flex-col gap-4">
@@ -121,6 +127,12 @@
     load();
   });
 
+  function mensajePersonalizado(pedido) {
+    const nombreCompleto = pedido.clientes?.nombre || '';
+    const primerNombre = nombreCompleto.trim().split(/\s+/)[0] || 'cliente';
+    return mensajeNotaActual.replace(/\{nombre\}/gi, primerNombre);
+  }
+
   function renderNota(container, pedido, items) {
     const usaReal = pedido.total_real != null;
     let filas = '';
@@ -143,7 +155,7 @@
       ${filas}
       ${envio ? `<div class="flex justify-between"><span>Envío</span><span>$${envio.toFixed(2)}</span></div>` : ''}
       <div class="flex justify-between font-bold border-t mt-1 pt-1"><span>Total${usaReal ? '' : ' (aprox.)'}</span><span>$${total.toFixed(2)}</span></div>
-      <p class="text-xs text-gray-500 mt-2">${mensajeNotaActual}</p>
+      <p class="text-xs text-gray-500 mt-2">${mensajePersonalizado(pedido)}</p>
     `;
   }
 
