@@ -30,6 +30,15 @@
       <p class="text-xs text-gray-500 mt-1">Activado: escribe el peso en gramos (ej. 550). Desactivado: escribe en kilos (ej. 1.350 = 1 kilo 350 gramos).</p>
     </div>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4">
+      <label class="text-sm font-bold block mb-1">Mensaje al final de la nota del cliente</label>
+      <textarea id="mensaje-nota" rows="2" class="w-full border rounded px-2 py-1 text-sm"></textarea>
+      <div class="flex items-center gap-2 mt-2">
+        <button id="guardar-mensaje" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar mensaje</button>
+        <span id="mensaje-guardado-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
+      </div>
+    </div>
+
     <div id="pedidos-list" class="flex flex-col gap-4">
       <p class="text-gray-500">Cargando pedidos…</p>
     </div>
@@ -39,7 +48,10 @@
 (function () {
   const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
+  const NEGOCIO_SLUG = 'carniceria-delias';
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  let negocioId = null;
+  let mensajeNotaActual = 'Gracias por tu preferencia.';
 
   const UNIDADES = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
     'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
@@ -86,6 +98,54 @@
   }
 
   const listEl = document.getElementById('pedidos-list');
+  const mensajeTextarea = document.getElementById('mensaje-nota');
+
+  async function cargarNegocio() {
+    const { data, error } = await sb.from('negocios').select('id, mensaje_nota').eq('slug', NEGOCIO_SLUG).single();
+    if (!error && data) {
+      negocioId = data.id;
+      mensajeNotaActual = data.mensaje_nota || mensajeNotaActual;
+    }
+    mensajeTextarea.value = mensajeNotaActual;
+  }
+
+  document.getElementById('guardar-mensaje').addEventListener('click', async () => {
+    const nuevo = mensajeTextarea.value;
+    mensajeNotaActual = nuevo;
+    if (negocioId) {
+      await sb.from('negocios').update({ mensaje_nota: nuevo }).eq('id', negocioId);
+    }
+    const ok = document.getElementById('mensaje-guardado-ok');
+    ok.classList.remove('hidden');
+    setTimeout(() => ok.classList.add('hidden'), 2000);
+    load();
+  });
+
+  function renderNota(container, pedido, items) {
+    const usaReal = pedido.total_real != null;
+    let filas = '';
+    for (const item of items) {
+      const precio = Number(item.precio_unitario);
+      if (item.peso_real != null) {
+        const kg = Number(item.peso_real);
+        const gramos = Math.round(kg * 1000);
+        const subtotal = item.subtotal_real != null ? Number(item.subtotal_real) : kg * precio;
+        filas += `<div class="flex justify-between"><span>${item.productos?.nombre || ''} — ${gramos} g a $${precio.toFixed(2)}/kg</span><span>$${subtotal.toFixed(2)}</span></div>`;
+      } else {
+        const cantidad = Number(item.cantidad);
+        filas += `<div class="flex justify-between text-gray-500"><span>${item.productos?.nombre || ''} — ${cantidad} kg a $${precio.toFixed(2)}/kg (pedido, aún sin pesar)</span><span>$${(cantidad * precio).toFixed(2)}</span></div>`;
+      }
+    }
+    const envio = Number(pedido.costo_envio) || 0;
+    const total = usaReal ? Number(pedido.total_real) : Number(pedido.total);
+    container.innerHTML = `
+      <p class="font-bold mb-1">Nota</p>
+      ${filas}
+      ${envio ? `<div class="flex justify-between"><span>Envío</span><span>$${envio.toFixed(2)}</span></div>` : ''}
+      <div class="flex justify-between font-bold border-t mt-1 pt-1"><span>Total${usaReal ? '' : ' (aprox.)'}</span><span>$${total.toFixed(2)}</span></div>
+      <p class="text-xs text-gray-500 mt-2">${mensajeNotaActual}</p>
+    `;
+  }
 
   async function load() {
     const { data: pedidos, error } = await sb
@@ -130,6 +190,7 @@
         </div>
         <div data-comparacion class="text-sm font-bold text-center"></div>
         <button data-save class="w-full bg-primary text-white rounded-md py-2 text-sm font-bold">Guardar peso real</button>
+        <div data-nota class="bg-gray-50 border rounded-md p-3 text-sm"></div>
       `;
 
       const itemsWrap = card.querySelector('[data-items]');
@@ -157,6 +218,8 @@
         itemsWrap.appendChild(row);
       }
 
+      renderNota(card.querySelector('[data-nota]'), pedido, items);
+
       card.querySelector('[data-save]').addEventListener('click', async () => {
         const inputs = card.querySelectorAll('[data-peso]');
         let totalReal = 0;
@@ -172,13 +235,17 @@
           totalReal += subtotalReal;
           gramosRealTotal += gramos;
           await sb.from('pedido_items').update({ peso_real: pesoKg, subtotal_real: subtotalReal }).eq('id', input.dataset.itemId);
+          const item = items.find((it) => String(it.id) === input.dataset.itemId);
+          if (item) { item.peso_real = pesoKg; item.subtotal_real = subtotalReal; }
         }
         for (const item of items) { gramosPedidosTotal += Math.round(Number(item.cantidad) * 1000); }
 
         const envio = Number(pedido.costo_envio) || 0;
         const totalConEnvio = totalReal + envio;
         await sb.from('pedidos').update({ total_real: totalConEnvio }).eq('id', pedido.id);
+        pedido.total_real = totalConEnvio;
         card.querySelector('[data-total-real]').textContent = '$' + totalConEnvio.toFixed(2);
+        renderNota(card.querySelector('[data-nota]'), pedido, items);
 
         const diffPesos = totalConEnvio - Number(pedido.total);
         const diffGramos = gramosRealTotal - gramosPedidosTotal;
@@ -205,7 +272,7 @@
   }
 
   modoGramosCheckbox.addEventListener('change', load);
-  load();
+  cargarNegocio().then(load);
 })();
 </script>
 </body>
