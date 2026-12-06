@@ -155,6 +155,7 @@
   const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
   const NEGOCIO_SLUG = 'carniceria-delias';
+  const ESTATUS_PASOS = ['Entró', 'En preparación', 'Preparado', 'Solicitar transporte', 'Salió con repartidor', 'Entregado'];
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let negocioId = null;
   let mensajeNotaActual = 'Gracias por tu preferencia.';
@@ -491,8 +492,8 @@
             <p class="text-xs text-gray-500">${pedido.direcciones?.direccion || ''}</p>
             ${pedido.tolerancia_grs ? `<p class="text-xs font-bold" style="color:#B8860B;">Cliente autorizó hasta ${pedido.tolerancia_grs} grs de más o de menos</p>` : ''}
           </div>
-          <span class="text-xs bg-gold-container text-[#402D00] rounded-full px-2 py-1">${pedido.estatus || 'Entró'}</span>
         </div>
+        <div class="flex items-center flex-wrap gap-1" data-estatus-row></div>
         <div class="flex flex-col gap-2" data-items></div>
         <div class="grid grid-cols-2 gap-2">
           <label class="text-xs text-gray-600">Atendido por
@@ -515,6 +516,32 @@
         <button data-copiar-liga class="w-full border border-primary text-primary rounded-md py-1.5 text-xs font-bold">Copiar link de calificación (para WhatsApp)</button>
         <span data-liga-copiada class="hidden text-xs text-green-700 text-center">Link copiado ✓</span>
       `;
+
+      function renderEstatus() {
+        const row = card.querySelector('[data-estatus-row]');
+        const actualIdx = ESTATUS_PASOS.indexOf(pedido.estatus || 'Entró');
+        row.innerHTML = ESTATUS_PASOS.map((paso, idx) => {
+          const activo = idx === actualIdx;
+          const pasado = idx < actualIdx;
+          const clase = activo
+            ? 'bg-primary text-white'
+            : pasado
+              ? 'bg-gold-container text-[#402D00]'
+              : 'bg-gray-100 text-gray-500';
+          return `<button data-estatus-btn="${paso}" class="shrink-0 ${clase} rounded-full px-2 py-1 text-[11px] font-bold">${paso}</button>`;
+        }).join('') + `<span class="ayuda-btn" data-ayuda="Toca el estatus al que quieras avanzar (o regresar) este pedido. El estatus actual se ve resaltado en verde. Esto no cambia el precio ni el peso, es solo para llevar el seguimiento de en qué va el pedido.">?</span>`;
+        row.querySelectorAll('[data-estatus-btn]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const nuevoEstatus = btn.dataset.estatusBtn;
+            if (nuevoEstatus === pedido.estatus) return;
+            await sb.from('pedidos').update({ estatus: nuevoEstatus }).eq('id', pedido.id);
+            pedido.estatus = nuevoEstatus;
+            renderEstatus();
+            hablar(nuevoEstatus);
+          });
+        });
+      }
+      renderEstatus();
 
       const itemsWrap = card.querySelector('[data-items]');
       for (const item of items) {
