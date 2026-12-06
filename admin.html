@@ -178,6 +178,42 @@
       </div>
     </div>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="pedidos_completo">
+      <p class="font-bold text-sm mb-2">Pegar pedido de WhatsApp
+        <span class="ayuda-btn" data-ayuda="Si un cliente te manda su pedido por WhatsApp en vez de usar la app, pega aquí ese mensaje tal cual. El sistema lo va a leer e intentar armar el pedido (nombre, teléfono, productos, cantidades). Siempre revisa y corrige antes de guardar — nunca se guarda solo.">?</span>
+      </p>
+      <textarea id="whatsapp-texto" rows="4" class="w-full border rounded px-2 py-1 text-sm" placeholder="Pega aquí el mensaje del cliente, ej.: Hola buenas tardes soy Juan Pérez 9811234567, me manda medio kilo de pulpa y una bolsa de manteca, pago en efectivo, mi dirección es..."></textarea>
+      <div class="flex items-center gap-2 mt-2">
+        <button id="whatsapp-interpretar" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Interpretar pedido</button>
+        <span id="whatsapp-cargando" class="hidden text-xs text-gray-500">Leyendo el mensaje…</span>
+        <span id="whatsapp-error" class="hidden text-xs text-red-600"></span>
+      </div>
+
+      <div id="whatsapp-revision" class="hidden flex flex-col gap-2 border-t pt-3 mt-3">
+        <div id="whatsapp-falta" class="hidden text-xs bg-yellow-50 border border-yellow-300 text-yellow-800 rounded p-2"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="text" id="whatsapp-nombre" placeholder="Nombre del cliente" class="border rounded px-2 py-1 text-sm">
+          <input type="text" id="whatsapp-telefono" placeholder="Teléfono / WhatsApp" class="border rounded px-2 py-1 text-sm">
+        </div>
+        <input type="text" id="whatsapp-direccion" placeholder="Dirección (vacío si pasa a recoger)" class="border rounded px-2 py-1 text-sm">
+        <div class="grid grid-cols-2 gap-2">
+          <select id="whatsapp-sucursal" class="border rounded px-2 py-1 text-sm"></select>
+          <input type="text" id="whatsapp-forma-pago" placeholder="Forma de pago" class="border rounded px-2 py-1 text-sm">
+        </div>
+        <label class="text-xs text-gray-600">Costo de envío
+          <input type="number" step="0.01" id="whatsapp-envio" value="35" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
+        </label>
+        <p class="text-xs font-bold text-gray-600 mt-1">Productos (revisa que estén bien antes de guardar)</p>
+        <div id="whatsapp-productos" class="flex flex-col gap-1"></div>
+        <button id="whatsapp-agregar-producto" class="text-xs font-bold text-primary text-left">+ Agregar producto</button>
+        <textarea id="whatsapp-notas" rows="2" placeholder="Notas adicionales del pedido (opcional)" class="w-full border rounded px-2 py-1 text-sm"></textarea>
+        <div class="flex items-center gap-2 mt-1">
+          <button id="whatsapp-crear" class="bg-primary text-white rounded-md px-3 py-2 text-sm font-bold">Crear pedido</button>
+          <button id="whatsapp-cancelar" class="text-gray-500 text-xs font-bold">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
     <button id="aviso-pedidos-nuevos" class="hidden w-full bg-gold text-white rounded-md py-2 text-sm font-bold mb-3 animate-pulse" style="background:#C89D3C;">
       🔔 Hay pedidos nuevos — toca para verlos
     </button>
@@ -486,9 +522,14 @@
     productosCatalogo = prods || [];
     renderPreciosAdmin();
 
+    const { data: sucs } = await sb.from('sucursales').select('id, nombre').eq('negocio_id', negocioId).eq('activo', true);
+    sucursalesNegocio = sucs || [];
+    const selPedidoSucursal = document.getElementById('whatsapp-sucursal');
+    if (selPedidoSucursal) {
+      selPedidoSucursal.innerHTML = sucursalesNegocio.map(s => `<option value="${s.id}">${s.nombre}</option>`).join('');
+    }
+
     if (sesion.esDueno) {
-      const { data: sucs } = await sb.from('sucursales').select('id, nombre').eq('negocio_id', negocioId).eq('activo', true);
-      sucursalesNegocio = sucs || [];
       const sel = document.getElementById('nuevo-usuario-sucursal');
       sel.innerHTML = '<option value="">Ve las dos sucursales</option>' +
         sucursalesNegocio.map(s => `<option value="${s.id}">Solo ${s.nombre}</option>`).join('');
@@ -746,6 +787,221 @@
     cargarPaquetes();
   });
 
+  // --- Pegar pedido de WhatsApp (interpretado con IA) ---
+  let whatsappDraftProductos = [];
+
+  function extraerTelefonoDeTexto(texto) {
+    const m = texto.match(/(\d[\s.\-]?){10,}/);
+    if (!m) return '';
+    return m[0].replace(/[^\d]/g, '').slice(-10);
+  }
+
+  function cantidadTextoANumero(texto, unidad) {
+    if (!texto) return unidad === 'kg' ? 0.5 : 1;
+    const t = texto.toLowerCase();
+    const fracciones = { 'medio': 0.5, 'media': 0.5, 'un cuarto': 0.25, 'cuarto': 0.25, 'tres cuartos': 0.75 };
+    for (const palabra in fracciones) {
+      if (t.includes(palabra)) {
+        const mult = t.includes('kilo') || t.includes('kg') ? 1 : 1;
+        return fracciones[palabra] * mult;
+      }
+    }
+    const fraccionNum = t.match(/(\d+)\s*\/\s*(\d+)/);
+    let numero = null;
+    if (fraccionNum) {
+      numero = parseFloat(fraccionNum[1]) / parseFloat(fraccionNum[2]);
+    } else {
+      const m = t.match(/(\d+(\.\d+)?)/);
+      numero = m ? parseFloat(m[1]) : null;
+    }
+    if (numero == null) return unidad === 'kg' ? 0.5 : 1;
+    if (t.includes('gr') || t.includes('gramo')) return Math.round((numero / 1000) * 1000) / 1000;
+    return numero;
+  }
+
+  function mejorProductoParecido(nombreBuscado) {
+    if (!nombreBuscado || !productosCatalogo.length) return productosCatalogo[0] || null;
+    const buscado = nombreBuscado.toLowerCase();
+    let exacto = productosCatalogo.find(p => p.nombre.toLowerCase() === buscado);
+    if (exacto) return exacto;
+    let parcial = productosCatalogo.find(p => p.nombre.toLowerCase().includes(buscado) || buscado.includes(p.nombre.toLowerCase()));
+    if (parcial) return parcial;
+    const palabras = buscado.split(/\s+/).filter(w => w.length >= 3);
+    let porPalabra = productosCatalogo.find(p => palabras.some(w => p.nombre.toLowerCase().includes(w)));
+    return porPalabra || productosCatalogo[0] || null;
+  }
+
+  function renderWhatsappProductos() {
+    const cont = document.getElementById('whatsapp-productos');
+    cont.innerHTML = whatsappDraftProductos.map((item, idx) => `
+      <div class="flex items-center gap-1 border rounded px-2 py-1" data-wp-idx="${idx}">
+        <select data-wp-producto class="flex-1 border rounded px-1 py-1 text-xs">
+          ${productosCatalogo.map(p => `<option value="${p.id}" ${p.id === item.productoId ? 'selected' : ''}>${p.nombre} (${p.unidad})</option>`).join('')}
+        </select>
+        <input type="number" step="0.01" data-wp-cantidad value="${item.cantidad}" class="w-20 border rounded px-1 py-1 text-xs">
+        <button data-wp-quitar class="text-red-600 text-xs font-bold px-1">✕</button>
+      </div>
+      ${item.original ? `<p class="text-[11px] text-gray-400 -mt-1 ml-1">Dijo: "${item.original}"${item.notas ? ' · ' + item.notas : ''}</p>` : ''}
+    `).join('');
+    cont.querySelectorAll('[data-wp-idx]').forEach(row => {
+      const idx = Number(row.dataset.wpIdx);
+      row.querySelector('[data-wp-producto]').addEventListener('change', (e) => { whatsappDraftProductos[idx].productoId = e.target.value; });
+      row.querySelector('[data-wp-cantidad]').addEventListener('input', (e) => { whatsappDraftProductos[idx].cantidad = e.target.value; });
+      row.querySelector('[data-wp-quitar]').addEventListener('click', () => {
+        whatsappDraftProductos.splice(idx, 1);
+        renderWhatsappProductos();
+      });
+    });
+  }
+
+  document.getElementById('whatsapp-agregar-producto').addEventListener('click', () => {
+    const p = productosCatalogo[0];
+    if (!p) return;
+    whatsappDraftProductos.push({ productoId: p.id, cantidad: p.unidad === 'kg' ? 0.5 : 1, original: '', notas: '' });
+    renderWhatsappProductos();
+  });
+
+  document.getElementById('whatsapp-interpretar').addEventListener('click', async () => {
+    const texto = document.getElementById('whatsapp-texto').value.trim();
+    const errEl = document.getElementById('whatsapp-error');
+    const cargando = document.getElementById('whatsapp-cargando');
+    errEl.classList.add('hidden');
+    if (!texto) return;
+    cargando.classList.remove('hidden');
+    try {
+      const ahoraCampeche = new Date().toLocaleString('es-MX', { timeZone: 'America/Merida', dateStyle: 'full', timeStyle: 'short' });
+      const { data, error } = await sb.functions.invoke('whatsapp', {
+        body: {
+          texto,
+          catalogo: productosCatalogo.map(p => ({ nombre: p.nombre, unidad: p.unidad })),
+          paquetes: paquetesAdmin.filter(pk => pk.activo).map(pk => ({ nombre: pk.nombre })),
+          fecha_hora_campeche: ahoraCampeche
+        }
+      });
+      if (error || !data || data.error) {
+        errEl.textContent = 'No se pudo interpretar el pedido. Puedes llenarlo a mano abajo.';
+        errEl.classList.remove('hidden');
+      }
+      const resultado = (data && !data.error) ? data : { productos: [], falta: [] };
+
+      document.getElementById('whatsapp-nombre').value = resultado.nombre_cliente || '';
+      document.getElementById('whatsapp-telefono').value = resultado.telefono || extraerTelefonoDeTexto(texto) || '';
+      document.getElementById('whatsapp-direccion').value = resultado.direccion || '';
+      document.getElementById('whatsapp-forma-pago').value = resultado.forma_pago || '';
+      document.getElementById('whatsapp-notas').value = resultado.resumen || '';
+
+      whatsappDraftProductos = (resultado.productos || []).map(item => {
+        const match = mejorProductoParecido(item.producto_nombre);
+        return {
+          productoId: match ? match.id : (productosCatalogo[0] && productosCatalogo[0].id),
+          cantidad: cantidadTextoANumero(item.cantidad_texto, match ? match.unidad : 'kg'),
+          original: item.producto_nombre + (item.cantidad_texto ? ' — ' + item.cantidad_texto : ''),
+          notas: item.notas || ''
+        };
+      });
+      renderWhatsappProductos();
+
+      const faltaEl = document.getElementById('whatsapp-falta');
+      if (resultado.falta && resultado.falta.length) {
+        faltaEl.textContent = 'Revisa esto: ' + resultado.falta.join(' · ');
+        faltaEl.classList.remove('hidden');
+      } else {
+        faltaEl.classList.add('hidden');
+      }
+
+      document.getElementById('whatsapp-revision').classList.remove('hidden');
+    } catch (e) {
+      errEl.textContent = 'No se pudo interpretar el pedido. Puedes llenarlo a mano abajo.';
+      errEl.classList.remove('hidden');
+      whatsappDraftProductos = [];
+      renderWhatsappProductos();
+      document.getElementById('whatsapp-revision').classList.remove('hidden');
+    } finally {
+      cargando.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('whatsapp-cancelar').addEventListener('click', () => {
+    document.getElementById('whatsapp-revision').classList.add('hidden');
+    document.getElementById('whatsapp-texto').value = '';
+    whatsappDraftProductos = [];
+  });
+
+  document.getElementById('whatsapp-crear').addEventListener('click', async () => {
+    const nombre = document.getElementById('whatsapp-nombre').value.trim();
+    const telefono = document.getElementById('whatsapp-telefono').value.trim();
+    const direccionTexto = document.getElementById('whatsapp-direccion').value.trim();
+    const sucursalId = document.getElementById('whatsapp-sucursal').value;
+    const formaPago = document.getElementById('whatsapp-forma-pago').value.trim();
+    const envio = parseFloat(document.getElementById('whatsapp-envio').value) || 0;
+    let notas = document.getElementById('whatsapp-notas').value.trim();
+    if (formaPago) notas = (notas ? notas + '\n' : '') + 'Forma de pago: ' + formaPago;
+    notas = (notas ? notas + '\n' : '') + '(Pedido tomado de un mensaje de WhatsApp)';
+
+    if (!nombre || !telefono || !whatsappDraftProductos.length) {
+      alert('Falta el nombre, el teléfono, o no hay productos en el pedido.');
+      return;
+    }
+    const crearBtn = document.getElementById('whatsapp-crear');
+    crearBtn.disabled = true;
+    try {
+      let { data: existing } = await sb.from('clientes').select('*').eq('telefono', telefono).limit(1);
+      let clienteId;
+      if (existing && existing.length) {
+        clienteId = existing[0].id;
+      } else {
+        const { data: created, error: cErr } = await sb.from('clientes').insert({ nombre, telefono }).select().single();
+        if (cErr) throw cErr;
+        clienteId = created.id;
+      }
+
+      let direccionId = null;
+      if (direccionTexto) {
+        const { data: dir, error: dErr } = await sb.from('direcciones').insert({
+          cliente_id: clienteId, direccion: direccionTexto, es_principal: true
+        }).select().single();
+        if (dErr) throw dErr;
+        direccionId = dir.id;
+      }
+
+      const items = whatsappDraftProductos.map(item => {
+        const prod = productosCatalogo.find(p => p.id === item.productoId);
+        const cantidad = parseFloat(item.cantidad) || 0;
+        const precio = prod ? Number(prod.precio) : 0;
+        return { producto_id: item.productoId, cantidad, precio_unitario: precio, subtotal: cantidad * precio };
+      });
+      const subtotal = items.reduce((sum, it) => sum + it.subtotal, 0);
+
+      const { data: pedido, error: pErr } = await sb.from('pedidos').insert({
+        negocio_id: negocioId,
+        sucursal_id: sucursalId || null,
+        cliente_id: clienteId,
+        direccion_id: direccionId,
+        notas: notas || null,
+        subtotal,
+        costo_envio: envio,
+        total: subtotal + envio,
+        origen: 'whatsapp',
+        atendido_por: sesion.nombre || null
+      }).select().single();
+      if (pErr) throw pErr;
+
+      const itemsInsert = items.map(it => ({ pedido_id: pedido.id, ...it }));
+      const { error: iErr } = await sb.from('pedido_items').insert(itemsInsert);
+      if (iErr) throw iErr;
+
+      alert('Pedido #' + pedido.folio + ' creado.');
+      document.getElementById('whatsapp-texto').value = '';
+      document.getElementById('whatsapp-revision').classList.add('hidden');
+      whatsappDraftProductos = [];
+      load();
+    } catch (e) {
+      alert('Error al crear el pedido: ' + (e.message || e));
+    } finally {
+      crearBtn.disabled = false;
+    }
+  });
+
   document.getElementById('guardar-mensaje').addEventListener('click', async () => {
     const nuevo = mensajeTextarea.value;
     mensajeNotaActual = nuevo;
@@ -883,7 +1139,7 @@
       card.innerHTML = `
         <div class="flex justify-between items-start">
           <div>
-            <p class="font-bold">Folio #${pedido.folio} — ${pedido.clientes?.nombre || ''}</p>
+            <p class="font-bold">Folio #${pedido.folio} — ${pedido.clientes?.nombre || ''} ${pedido.origen === 'whatsapp' ? '<span class="text-[10px] font-bold text-green-700 border border-green-700 rounded px-1 py-0.5 align-middle">📱 WhatsApp</span>' : ''}</p>
             <p class="text-xs text-gray-500">${pedido.clientes?.telefono || ''} · ${fecha}</p>
             <p class="text-xs text-gray-500">${pedido.direcciones?.direccion || ''}</p>
             ${pedido.tolerancia_grs ? `<p class="text-xs font-bold" style="color:#B8860B;">Cliente autorizó hasta ${pedido.tolerancia_grs} grs de más o de menos</p>` : ''}
