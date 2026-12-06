@@ -868,6 +868,9 @@
     errEl.classList.add('hidden');
     if (!texto) return;
     cargando.classList.remove('hidden');
+    if (!productosCatalogo.length) {
+      try { await cargarNegocio(); } catch (e) { /* seguimos aunque falle, abajo se avisa si no hay catálogo */ }
+    }
     try {
       const ahoraCampeche = new Date().toLocaleString('es-MX', { timeZone: 'America/Merida', dateStyle: 'full', timeStyle: 'short' });
       const { data, error } = await sb.functions.invoke('whatsapp', {
@@ -964,10 +967,17 @@
         direccionId = dir.id;
       }
 
+      const sinPrecio = whatsappDraftProductos.find(item => !productosCatalogo.find(p => p.id === item.productoId));
+      if (sinPrecio) {
+        alert('Falta elegir el producto correcto en al menos una fila (no se encontró su precio). Revisa las filas de productos antes de crear el pedido.');
+        crearBtn.disabled = false;
+        return;
+      }
+
       const items = whatsappDraftProductos.map(item => {
         const prod = productosCatalogo.find(p => p.id === item.productoId);
         const cantidad = parseFloat(item.cantidad) || 0;
-        const precio = prod ? Number(prod.precio) : 0;
+        const precio = Number(prod.precio);
         return { producto_id: item.productoId, cantidad, precio_unitario: precio, subtotal: cantidad * precio };
       });
       const subtotal = items.reduce((sum, it) => sum + it.subtotal, 0);
