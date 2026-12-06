@@ -105,6 +105,10 @@
       </div>
     </div>
 
+    <button id="aviso-pedidos-nuevos" class="hidden w-full bg-gold text-white rounded-md py-2 text-sm font-bold mb-3 animate-pulse" style="background:#C89D3C;">
+      🔔 Hay pedidos nuevos — toca para verlos
+    </button>
+
     <div id="pedidos-list" class="flex flex-col gap-4">
       <p class="text-gray-500">Cargando pedidos…</p>
     </div>
@@ -456,6 +460,48 @@
     `;
   }
 
+  // --- Alerta de sonido para pedidos nuevos ---
+  let idsConocidos = null; // null = todavía no hemos cargado nunca
+  const avisoPedidosNuevosBtn = document.getElementById('aviso-pedidos-nuevos');
+
+  function sonarAlerta() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18].forEach((retraso, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = i === 0 ? 880 : 1040;
+        gain.gain.value = 0.2;
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + retraso);
+        osc.stop(ctx.currentTime + retraso + 0.15);
+      });
+    } catch (e) { /* si el navegador bloquea audio sin interacción, no pasa nada */ }
+  }
+
+  avisoPedidosNuevosBtn.addEventListener('click', () => {
+    avisoPedidosNuevosBtn.classList.add('hidden');
+    load();
+  });
+
+  async function checarPedidosNuevos() {
+    const { data, error } = await sb.from('pedidos').select('id').order('creado_en', { ascending: false }).limit(20);
+    if (error || !data) return;
+    if (idsConocidos === null) {
+      idsConocidos = new Set(data.map(p => p.id));
+      return;
+    }
+    const hayNuevos = data.some(p => !idsConocidos.has(p.id));
+    if (hayNuevos) {
+      data.forEach(p => idsConocidos.add(p.id));
+      avisoPedidosNuevosBtn.classList.remove('hidden');
+      sonarAlerta();
+      hablar('Nuevo pedido');
+    }
+  }
+  setInterval(checarPedidosNuevos, 20000);
+
   async function load() {
     const { data: pedidos, error } = await sb
       .from('pedidos')
@@ -472,6 +518,8 @@
       return;
     }
 
+    idsConocidos = new Set(pedidos.map(p => p.id));
+    avisoPedidosNuevosBtn.classList.add('hidden');
     listEl.innerHTML = '';
     for (const pedido of pedidos) {
       const { data: allItems } = await sb
