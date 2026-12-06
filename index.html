@@ -283,6 +283,57 @@
     });
   }
 
+  function estaAgotado(p) { return (disponibilidad[p.id] || 'disponible') === 'agotado'; }
+
+  function productosParecidos(p, limite) {
+    return productos
+      .filter(o => o.id !== p.id && o.categoria_id === p.categoria_id && !estaAgotado(o))
+      .slice(0, limite || 3);
+  }
+
+  function tarjetaProducto(p, opts) {
+    opts = opts || {};
+    const inCart = cart[p.id];
+    const qty = inCart ? inCart.qty : 0;
+    const subtotal = qty * parseFloat(p.precio);
+    const agotado = estaAgotado(p);
+    const parecidos = agotado ? productosParecidos(p, 3) : [];
+    return `
+    <article class="bg-white border border-gray-200 rounded-md p-4 flex flex-col gap-3">
+      <header class="flex items-start justify-between gap-3">
+        <div class="flex flex-col gap-1 min-w-0">
+          <h3 class="font-bold text-sm">${p.nombre}</h3>
+          <p class="text-xs text-gray-500">$${p.precio}/${p.unidad}</p>
+        </div>
+        <span class="font-bold text-primary tabular-nums shrink-0">${qty > 0 ? money(subtotal) : ''}</span>
+      </header>
+      <footer class="flex items-center justify-between pt-2 border-t border-gray-100">
+        ${agotado ? `
+          <button data-notify="${p.id}" class="text-xs font-bold text-gold-container bg-gold-container text-on-gold-container px-3 py-2 rounded-full">Avísame cuando haya</button>
+        ` : `
+          <span class="text-xs text-gray-400">&nbsp;</span>
+          <div class="inline-flex items-center bg-gray-100 border border-gray-300 rounded-full p-1 gap-1">
+            <button data-action="dec" data-id="${p.id}" class="w-8 h-8 rounded-full bg-white text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">remove</span>
+            </button>
+            <span class="min-w-[3.25rem] text-center text-sm font-bold tabular-nums">${qty} ${p.unidad}</span>
+            <button data-action="inc" data-id="${p.id}" class="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">add</span>
+            </button>
+          </div>
+        `}
+      </footer>
+      ${parecidos.length ? `
+        <div class="border-t border-gray-100 pt-2 flex flex-col gap-1">
+          <p class="text-xs text-gray-500">Tal vez te interese:</p>
+          <div class="flex flex-wrap gap-1">
+            ${parecidos.map(o => `<button data-sugerido="${o.id}" class="text-xs bg-gray-100 border border-gray-300 rounded-full px-2 py-1">${o.nombre}</button>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+    </article>`;
+  }
+
   function render() {
     renderPaquetes();
     const list = el('product-list');
@@ -293,42 +344,24 @@
       return matchesCat && matchesQuery;
     });
 
-    if (!filtered.length) {
+    let sugerenciasBusqueda = [];
+    if (!filtered.length && query) {
+      const palabras = query.split(/\s+/).filter(w => w.length >= 3);
+      if (palabras.length) {
+        sugerenciasBusqueda = productos.filter(p => {
+          const nombre = p.nombre.toLowerCase();
+          return palabras.some(w => nombre.includes(w));
+        }).slice(0, 6);
+      }
+    }
+
+    if (!filtered.length && !sugerenciasBusqueda.length) {
       list.innerHTML = '<p class="text-sm text-gray-500 text-center py-8">No se encontraron productos.</p>';
+    } else if (!filtered.length) {
+      list.innerHTML = `<p class="text-sm text-gray-500 text-center pt-2">No encontramos exactamente "${query}", pero esto puede servirte:</p>`
+        + sugerenciasBusqueda.map(p => tarjetaProducto(p)).join('');
     } else {
-      list.innerHTML = filtered.map(p => {
-        const estado = disponibilidad[p.id] || 'disponible';
-        const inCart = cart[p.id];
-        const qty = inCart ? inCart.qty : 0;
-        const subtotal = qty * parseFloat(p.precio);
-        const agotado = estado === 'agotado';
-        return `
-        <article class="bg-white border border-gray-200 rounded-md p-4 flex flex-col gap-3">
-          <header class="flex items-start justify-between gap-3">
-            <div class="flex flex-col gap-1 min-w-0">
-              <h3 class="font-bold text-sm">${p.nombre}</h3>
-              <p class="text-xs text-gray-500">$${p.precio}/${p.unidad}</p>
-            </div>
-            <span class="font-bold text-primary tabular-nums shrink-0">${qty > 0 ? money(subtotal) : ''}</span>
-          </header>
-          <footer class="flex items-center justify-between pt-2 border-t border-gray-100">
-            ${agotado ? `
-              <button data-notify="${p.id}" class="text-xs font-bold text-gold-container bg-gold-container text-on-gold-container px-3 py-2 rounded-full">Avísame cuando haya</button>
-            ` : `
-              <span class="text-xs text-gray-400">&nbsp;</span>
-              <div class="inline-flex items-center bg-gray-100 border border-gray-300 rounded-full p-1 gap-1">
-                <button data-action="dec" data-id="${p.id}" class="w-8 h-8 rounded-full bg-white text-primary flex items-center justify-center">
-                  <span class="material-symbols-outlined text-[18px]">remove</span>
-                </button>
-                <span class="min-w-[3.25rem] text-center text-sm font-bold tabular-nums">${qty} ${p.unidad}</span>
-                <button data-action="inc" data-id="${p.id}" class="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center">
-                  <span class="material-symbols-outlined text-[18px]">add</span>
-                </button>
-              </div>
-            `}
-          </footer>
-        </article>`;
-      }).join('');
+      list.innerHTML = filtered.map(p => tarjetaProducto(p)).join('');
     }
 
     list.querySelectorAll('[data-action]').forEach(btn => {
@@ -348,6 +381,18 @@
       btn.addEventListener('click', () => {
         btn.textContent = '¡Te avisaremos!';
         btn.disabled = true;
+      });
+    });
+
+    list.querySelectorAll('[data-sugerido]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.sugerido;
+        const producto = productos.find(p => p.id === id);
+        if (!producto) return;
+        const step = producto.unidad === 'kg' ? 0.5 : 1;
+        const current = cart[id]?.qty || 0;
+        cart[id] = { qty: Math.round((current + step) * 100) / 100, producto };
+        render();
       });
     });
 
