@@ -26,7 +26,10 @@
     <div class="bg-white rounded-lg shadow p-5 flex flex-col gap-3">
       <p class="font-bold text-lg">Panel interno — Carnicería D'Elías</p>
       <p class="text-sm text-gray-500">Escribe la clave para entrar.</p>
-      <input type="password" id="clave-input" class="border rounded px-3 py-2 text-sm" placeholder="Clave">
+      <div class="relative">
+        <input type="password" id="clave-input" class="w-full border rounded px-3 py-2 text-sm pr-10" placeholder="Clave">
+        <button type="button" id="clave-input-ojo" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 text-lg" tabindex="-1">👁</button>
+      </div>
       <button id="clave-entrar" class="bg-primary text-white rounded-md py-2 text-sm font-bold">Entrar</button>
       <p id="clave-error" class="text-xs text-red-600 hidden">Clave incorrecta.</p>
     </div>
@@ -47,8 +50,14 @@
         </div>
       </div>
       <div id="cambiar-clave-box" class="hidden flex flex-col gap-1 border-t pt-2">
-        <input type="password" id="clave-actual-input" placeholder="Tu clave actual" class="w-full border rounded px-2 py-1">
-        <input type="password" id="clave-nueva-input" placeholder="Tu clave nueva" class="w-full border rounded px-2 py-1">
+        <div class="relative">
+          <input type="password" id="clave-actual-input" placeholder="Tu clave actual" class="w-full border rounded px-2 py-1 pr-9">
+          <button type="button" data-ojo-de="clave-actual-input" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500">👁</button>
+        </div>
+        <div class="relative">
+          <input type="password" id="clave-nueva-input" placeholder="Tu clave nueva" class="w-full border rounded px-2 py-1 pr-9">
+          <button type="button" data-ojo-de="clave-nueva-input" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500">👁</button>
+        </div>
         <div class="flex items-center gap-2 mt-1">
           <button id="guardar-clave-nueva" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar clave</button>
           <span id="clave-nueva-ok" class="hidden text-green-700">Guardado ✓</span>
@@ -212,6 +221,11 @@
     entrarBtn.addEventListener('click', intentarEntrar);
     claveInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') intentarEntrar(); });
     claveInput.focus();
+    const ojoLogin = document.getElementById('clave-input-ojo');
+    ojoLogin.addEventListener('click', () => {
+      claveInput.type = claveInput.type === 'password' ? 'text' : 'password';
+      ojoLogin.textContent = claveInput.type === 'password' ? '👁' : '🙈';
+    });
   }
 
   async function intentarEntrar() {
@@ -272,6 +286,13 @@
   const cambiarClaveBox = document.getElementById('cambiar-clave-box');
   document.getElementById('mostrar-cambiar-clave').addEventListener('click', () => {
     cambiarClaveBox.classList.toggle('hidden');
+  });
+  document.querySelectorAll('[data-ojo-de]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.ojoDe);
+      input.type = input.type === 'password' ? 'text' : 'password';
+      btn.textContent = input.type === 'password' ? '👁' : '🙈';
+    });
   });
   document.getElementById('guardar-clave-nueva').addEventListener('click', async () => {
     const claveActualInput = document.getElementById('clave-actual-input');
