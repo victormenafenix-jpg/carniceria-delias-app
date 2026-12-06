@@ -1167,6 +1167,13 @@
     load();
   });
 
+  // Siempre revisa TODOS los pedidos recientes (sin importar el filtro "Ver pedidos" activo),
+  // para no confundir un pedido ya visto (pero fuera del filtro actual) con uno nuevo de verdad.
+  async function actualizarIdsConocidos() {
+    const { data } = await sb.from('pedidos').select('id').order('creado_en', { ascending: false }).limit(20);
+    if (data) idsConocidos = new Set(data.map(p => p.id));
+  }
+
   async function checarPedidosNuevos() {
     const { data, error } = await sb.from('pedidos').select('id').order('creado_en', { ascending: false }).limit(20);
     if (error || !data) return;
@@ -1210,10 +1217,12 @@
       listEl.innerHTML = filtroEstatusActual === 'todos'
         ? '<p class="text-gray-500">No hay pedidos todavía.</p>'
         : '<p class="text-gray-500">No hay pedidos con ese estatus.</p>';
+      await actualizarIdsConocidos();
+      avisoPedidosNuevosBtn.classList.add('hidden');
       return;
     }
 
-    idsConocidos = new Set(pedidos.map(p => p.id));
+    await actualizarIdsConocidos();
     avisoPedidosNuevosBtn.classList.add('hidden');
     listEl.innerHTML = '';
     for (const pedido of pedidos) {
