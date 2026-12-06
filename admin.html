@@ -13,6 +13,12 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   body { font-family: sans-serif; }
+  .ayuda-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 9999px; border: 1px solid #9CA3AF;
+    color: #6B7280; font-size: 11px; font-weight: bold; line-height: 1; cursor: pointer;
+    background: white; vertical-align: middle; margin-left: 4px;
+  }
 </style>
 </head>
 <body class="bg-gray-50 text-[#1A1C1A] antialiased">
@@ -32,16 +38,24 @@
       <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. No compartas este link ni la clave.</p>
     </header>
 
-    <div class="bg-white rounded-lg shadow p-3 mb-4">
+    <div class="bg-white rounded-lg shadow p-3 mb-4 flex flex-col gap-2">
       <label class="text-sm font-bold flex items-center gap-2">
         <input type="checkbox" id="modo-gramos" checked class="w-4 h-4">
         Capturar peso en gramos
+        <span class="ayuda-btn" data-ayuda="Activado: escribes el peso en gramos, por ejemplo 550. Desactivado: escribes en kilos, por ejemplo 1.350 que quiere decir 1 kilo con 350 gramos. Esto cambia cómo se interpreta el número que escribes al pesar, no cambia nada más.">?</span>
       </label>
-      <p class="text-xs text-gray-500 mt-1">Activado: escribe el peso en gramos (ej. 550). Desactivado: escribe en kilos (ej. 1.350 = 1 kilo 350 gramos).</p>
+      <p class="text-xs text-gray-500">Activado: escribe el peso en gramos (ej. 550). Desactivado: escribe en kilos (ej. 1.350 = 1 kilo 350 gramos).</p>
+      <label class="text-sm font-bold flex items-center gap-2 border-t pt-2">
+        <input type="checkbox" id="modo-voz" checked class="w-4 h-4">
+        🔊 Leer en voz alta
+        <span class="ayuda-btn" data-ayuda="Si lo dejas activado, el panel te va a leer en voz alta el peso que vas escribiendo (ej. 'quinientos cincuenta gramos') y el resultado al guardar. Si lo desactivas, el panel se queda en silencio y solo lo tienes que leer en pantalla. Lo puedes prender o apagar cuando quieras.">?</span>
+      </label>
     </div>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4">
-      <label class="text-sm font-bold block mb-1">Mensaje al final de la nota del cliente</label>
+      <label class="text-sm font-bold block mb-1">Mensaje al final de la nota del cliente
+        <span class="ayuda-btn" data-ayuda="Este mensaje aparece al final de la nota que ve el cliente, después del desglose de su pedido. Lo puedes cambiar cuando quieras y se usa en todas las notas a partir de ese momento. Si escribes {nombre}, ahí se pone el nombre del cliente.">?</span>
+      </label>
       <textarea id="mensaje-nota" rows="2" class="w-full border rounded px-2 py-1 text-sm"></textarea>
       <div class="flex items-center gap-2 mt-2">
         <button id="guardar-mensaje" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar mensaje</button>
@@ -56,7 +70,9 @@
     </div>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4">
-      <label class="text-sm font-bold block mb-1">Liga para calificarnos en Google Maps</label>
+      <label class="text-sm font-bold block mb-1">Liga para calificarnos en Google Maps
+        <span class="ayuda-btn" data-ayuda="Pega aquí la liga que Google te da para que te dejen una reseña. Al cliente se le ofrece esta liga después de que contesta la encuesta de su pedido, pero solo si antes no la ha usado — así no se la mandamos en cada pedido.">?</span>
+      </label>
       <input type="text" id="liga-maps" class="w-full border rounded px-2 py-1 text-sm" placeholder="https://g.page/r/.../review">
       <div class="flex items-center gap-2 mt-2">
         <button id="guardar-liga-maps" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar liga</button>
@@ -66,7 +82,9 @@
     </div>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4">
-      <p class="font-bold text-sm mb-2">Paquetes / combos</p>
+      <p class="font-bold text-sm mb-2">Paquetes / combos
+        <span class="ayuda-btn" data-ayuda="Aquí armas promociones que juntan varios productos a un precio fijo, por ejemplo medio kilo de pulpa + costilla + espinazo por $200. El cliente los ve y los agrega al carrito como un solo precio, sin pesarse. Puedes crear varios y activar o desactivar cada uno cuando quieras.">?</span>
+      </p>
       <div id="paquetes-admin-list" class="flex flex-col gap-2 mb-3"></div>
       <div class="border-t pt-3 flex flex-col gap-2">
         <p class="text-xs font-bold text-gray-600">Nuevo paquete</p>
@@ -82,6 +100,13 @@
 
     <div id="pedidos-list" class="flex flex-col gap-4">
       <p class="text-gray-500">Cargando pedidos…</p>
+    </div>
+  </div>
+
+  <div id="ayuda-popup" class="hidden fixed inset-x-0 bottom-0 z-50 p-4">
+    <div class="max-w-md mx-auto bg-primary-dark text-white rounded-lg shadow-lg p-4 flex flex-col gap-2">
+      <p id="ayuda-popup-texto" class="text-sm"></p>
+      <button id="ayuda-popup-cerrar" class="self-end bg-white text-primary-dark rounded-md px-3 py-1 text-xs font-bold">Cerrar</button>
     </div>
   </div>
 
@@ -167,6 +192,43 @@
 
   const modoGramosCheckbox = document.getElementById('modo-gramos');
   const estaEnModoGramos = () => modoGramosCheckbox.checked;
+
+  // --- Ícono de ayuda "?" ---
+  const ayudaPopup = document.getElementById('ayuda-popup');
+  const ayudaPopupTexto = document.getElementById('ayuda-popup-texto');
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.ayuda-btn');
+    if (!btn) return;
+    const texto = btn.dataset.ayuda || '';
+    ayudaPopupTexto.textContent = texto;
+    ayudaPopup.classList.remove('hidden');
+    hablar(texto);
+  });
+  document.getElementById('ayuda-popup-cerrar').addEventListener('click', () => {
+    ayudaPopup.classList.add('hidden');
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  });
+
+  // --- Voz (leer en voz alta) ---
+  const modoVozCheckbox = document.getElementById('modo-voz');
+  modoVozCheckbox.checked = localStorage.getItem('delias_voz_on') !== '0';
+  modoVozCheckbox.addEventListener('change', () => {
+    localStorage.setItem('delias_voz_on', modoVozCheckbox.checked ? '1' : '0');
+    if (!modoVozCheckbox.checked && window.speechSynthesis) window.speechSynthesis.cancel();
+  });
+  function hablar(texto) {
+    if (!modoVozCheckbox.checked || !texto) return;
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = 'es-MX';
+    window.speechSynthesis.speak(u);
+  }
+  let hablarPesoTimeout = null;
+  function hablarPesoConPausa(texto) {
+    clearTimeout(hablarPesoTimeout);
+    hablarPesoTimeout = setTimeout(() => hablar(texto), 700);
+  }
 
   // Convierte lo que el usuario escribió (en el modo actual) a gramos totales.
   function gramosDesdeInput(valorStr) {
@@ -381,9 +443,11 @@
         <div class="flex flex-col gap-2" data-items></div>
         <div class="grid grid-cols-2 gap-2">
           <label class="text-xs text-gray-600">Atendido por
+            <span class="ayuda-btn" data-ayuda="Escribe el nombre de quién preparó y pesó este pedido. Sirve para que, si hay una queja, se pueda ver quién lo atendió. No afecta el precio ni el pedido, es solo para llevar el registro.">?</span>
             <input type="text" data-atendido value="${pedido.atendido_por || ''}" placeholder="nombre" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
           </label>
           <label class="text-xs text-gray-600">Repartidor
+            <span class="ayuda-btn" data-ayuda="Escribe el nombre de quién entregó este pedido. Igual que 'Atendido por', es solo para llevar el registro y poder revisar quejas de entrega.">?</span>
             <input type="text" data-repartidor value="${pedido.repartidor_nombre || ''}" placeholder="nombre" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
           </label>
         </div>
@@ -393,6 +457,7 @@
         </div>
         <div data-comparacion class="text-sm font-bold text-center"></div>
         <button data-save class="w-full bg-primary text-white rounded-md py-2 text-sm font-bold">Guardar peso real</button>
+        <p class="text-xs text-gray-500 text-center -mt-1">Guarda el peso que escribiste para cada producto y actualiza el total real del pedido. <span class="ayuda-btn" data-ayuda="Al dar clic aquí se guarda en el sistema el peso que escribiste de cada producto y se calcula el total real del pedido (lo que de verdad va a pagar el cliente). Si falta pesar algún producto, te avisa pero igual guarda lo que sí tengas.">?</span></p>
         <div data-nota class="bg-gray-50 border rounded-md p-3 text-sm"></div>
         <button data-copiar-liga class="w-full border border-primary text-primary rounded-md py-1.5 text-xs font-bold">Copiar link de calificación (para WhatsApp)</button>
         <span data-liga-copiada class="hidden text-xs text-green-700 text-center">Link copiado ✓</span>
@@ -417,7 +482,11 @@
         `;
         const input = row.querySelector('[data-peso]');
         const letrasEl = row.querySelector('[data-peso-letras]');
-        const updateLetras = () => { letrasEl.textContent = pesoEnLetrasDesdeGramos(gramosDesdeInput(input.value)); };
+        const updateLetras = () => {
+          const texto = pesoEnLetrasDesdeGramos(gramosDesdeInput(input.value));
+          letrasEl.textContent = texto;
+          hablarPesoConPausa(texto);
+        };
         input.addEventListener('input', updateLetras);
         updateLetras();
         itemsWrap.appendChild(row);
@@ -477,8 +546,10 @@
         const diffGramos = gramosRealTotal - gramosPedidosTotal;
         const comparacionEl = card.querySelector('[data-comparacion]');
         if (Math.abs(diffPesos) < 0.01) {
-          comparacionEl.textContent = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó exactamente igual.';
+          const textoIgual = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó exactamente igual.';
+          comparacionEl.textContent = textoIgual;
           comparacionEl.className = 'text-sm font-bold text-center text-gray-600';
+          hablar(textoIgual);
         } else {
           const masOMenos = diffPesos > 0 ? 'más' : 'menos';
           let texto = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó en $' + totalConEnvio.toFixed(2)
@@ -488,6 +559,7 @@
           }
           comparacionEl.textContent = texto;
           comparacionEl.className = 'text-sm font-bold text-center ' + (diffPesos > 0 ? 'text-red-600' : 'text-green-700');
+          hablar(texto);
         }
 
         if (!allFilled) alert('Guardado. Nota: algunos productos quedaron sin peso real capturado.');
