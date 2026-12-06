@@ -116,6 +116,15 @@
       </div>
     </div>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4">
+      <p class="font-bold text-sm mb-2">Editar precios
+        <span class="ayuda-btn" data-ayuda="Aquí puedes cambiar el precio de cualquier producto cuando quieras, sin pedírselo a nadie. El nuevo precio se usa desde ese momento en adelante. Los pedidos que ya se hicieron antes no cambian — se quedan con el precio con el que se pidieron.">?</span>
+      </p>
+      <div id="precios-admin-list" class="flex flex-col gap-2">
+        <p class="text-xs text-gray-500">Cargando productos…</p>
+      </div>
+    </div>
+
     <button id="aviso-pedidos-nuevos" class="hidden w-full bg-gold text-white rounded-md py-2 text-sm font-bold mb-3 animate-pulse" style="background:#C89D3C;">
       🔔 Hay pedidos nuevos — toca para verlos
     </button>
@@ -327,8 +336,43 @@
     ligaMapsInput.value = ligaMapsActual;
     renderHorarioAdmin();
 
-    const { data: prods } = await sb.from('productos').select('id, nombre, unidad').eq('negocio_id', negocioId).eq('activo', true);
+    const { data: prods } = await sb.from('productos').select('id, nombre, unidad, precio, precio_actualizado_en').eq('negocio_id', negocioId).eq('activo', true).order('nombre');
     productosCatalogo = prods || [];
+    renderPreciosAdmin();
+  }
+
+  function renderPreciosAdmin() {
+    const cont = document.getElementById('precios-admin-list');
+    if (!productosCatalogo.length) {
+      cont.innerHTML = '<p class="text-xs text-gray-500">Todavía no hay productos.</p>';
+      return;
+    }
+    cont.innerHTML = productosCatalogo.map(p => `
+      <div class="flex items-center gap-2 border rounded px-2 py-1.5 text-xs" data-precio-fila="${p.id}">
+        <span class="flex-1">${p.nombre} <span class="text-gray-400">(${p.unidad || ''})</span></span>
+        <span>$</span>
+        <input type="number" step="0.01" data-precio-input value="${p.precio != null ? Number(p.precio).toFixed(2) : ''}" class="w-20 border rounded px-1 py-1">
+        <button data-precio-guardar class="shrink-0 border border-primary text-primary rounded px-2 py-1 font-bold">Guardar</button>
+        <span data-precio-ok class="hidden text-green-700 font-bold">✓</span>
+      </div>
+    `).join('');
+    cont.querySelectorAll('[data-precio-fila]').forEach(fila => {
+      const id = fila.dataset.precioFila;
+      fila.querySelector('[data-precio-guardar]').addEventListener('click', async () => {
+        const input = fila.querySelector('[data-precio-input]');
+        const nuevoPrecio = parseFloat(input.value);
+        if (!nuevoPrecio || nuevoPrecio <= 0) { alert('Escribe un precio válido.'); return; }
+        const ahora = new Date().toISOString();
+        const { error } = await sb.from('productos').update({ precio: nuevoPrecio, precio_actualizado_en: ahora }).eq('id', id);
+        if (error) { alert('Error al guardar el precio: ' + error.message); return; }
+        const prod = productosCatalogo.find(p => p.id === id);
+        if (prod) { prod.precio = nuevoPrecio; prod.precio_actualizado_en = ahora; }
+        const ok = fila.querySelector('[data-precio-ok]');
+        ok.classList.remove('hidden');
+        setTimeout(() => ok.classList.add('hidden'), 2000);
+        hablar('Precio guardado');
+      });
+    });
   }
 
   function renderHorarioAdmin() {
