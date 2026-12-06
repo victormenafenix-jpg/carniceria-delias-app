@@ -54,7 +54,7 @@
     </header>
 
     <!-- Main -->
-    <main class="flex-1 px-4 py-5 flex flex-col gap-4 pb-32">
+    <main id="main-content" class="flex-1 px-4 py-5 flex flex-col gap-4 pb-32">
 
       <!-- Search -->
       <div class="relative">
@@ -406,7 +406,16 @@
     el('summary-envio').textContent = money(envio);
     el('summary-total').textContent = money(productsTotal + envio);
     el('confirm-order-btn').disabled = productsTotal <= 0;
+    ajustarEspacioParaElResumen();
   }
+
+  function ajustarEspacioParaElResumen() {
+    const footer = el('cart-footer');
+    const main = el('main-content');
+    if (!footer || !main) return;
+    main.style.paddingBottom = (footer.offsetHeight + 24) + 'px';
+  }
+  window.addEventListener('resize', ajustarEspacioParaElResumen);
 
   el('search-input').addEventListener('input', render);
 
