@@ -216,12 +216,30 @@
     localStorage.setItem('delias_voz_on', modoVozCheckbox.checked ? '1' : '0');
     if (!modoVozCheckbox.checked && window.speechSynthesis) window.speechSynthesis.cancel();
   });
+  let vozEspanolElegida = null;
+  function elegirVozEspanol() {
+    if (!('speechSynthesis' in window)) return;
+    const voces = window.speechSynthesis.getVoices();
+    if (!voces.length) return;
+    vozEspanolElegida =
+      voces.find(v => v.lang === 'es-MX') ||
+      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es-mx')) ||
+      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es-419')) ||
+      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es-us')) ||
+      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es')) ||
+      null;
+  }
+  if ('speechSynthesis' in window) {
+    elegirVozEspanol();
+    window.speechSynthesis.addEventListener('voiceschanged', elegirVozEspanol);
+  }
   function hablar(texto) {
     if (!modoVozCheckbox.checked || !texto) return;
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto);
-    u.lang = 'es-MX';
+    if (vozEspanolElegida) { u.voice = vozEspanolElegida; u.lang = vozEspanolElegida.lang; }
+    else { u.lang = 'es-MX'; }
     window.speechSynthesis.speak(u);
   }
   let hablarPesoTimeout = null;
