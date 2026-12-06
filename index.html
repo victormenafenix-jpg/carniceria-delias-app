@@ -50,8 +50,28 @@
             </select>
           </div>
         </div>
+        <button id="ayuda-acceso-btn" class="shrink-0 text-xs font-bold bg-[#1B4332] border border-gold rounded-full px-3 py-1.5" title="¿Cómo entro sin instalar nada?">❓ Ayuda</button>
       </div>
     </header>
+
+    <!-- Modal: cómo entrar sin instalar nada -->
+    <div id="ayuda-acceso-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-white rounded-lg p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
+        <h2 class="font-display text-xl">¿Cómo entro sin instalar nada?</h2>
+        <p class="text-sm text-gray-600">Esta página es como cualquier sitio web: no hay que bajarla de ninguna tienda de apps. Solo toca el link y se abre en tu navegador (Chrome, Safari, etc.).</p>
+        <p class="text-sm text-gray-600">Si quieres tener un ícono de acceso directo en tu celular (como si fuera una app):</p>
+        <div class="text-sm">
+          <p class="font-bold">En Android (Chrome):</p>
+          <p class="text-gray-600">Toca los tres puntos (⋮) arriba a la derecha → "Instalar app" o "Agregar a pantalla de inicio".</p>
+        </div>
+        <div class="text-sm">
+          <p class="font-bold">En iPhone (Safari):</p>
+          <p class="text-gray-600">Toca el ícono de compartir (□ con flecha hacia arriba) → "Agregar a pantalla de inicio".</p>
+        </div>
+        <p id="ayuda-acceso-video-nota" class="text-xs text-gray-400">(Video explicativo próximamente.)</p>
+        <button id="ayuda-acceso-cerrar" class="bg-primary text-white rounded-md py-2.5 text-sm font-bold mt-1">Entendido</button>
+      </div>
+    </div>
 
     <!-- Main -->
     <main id="main-content" class="flex-1 px-4 py-5 flex flex-col gap-4 pb-32">
@@ -522,6 +542,13 @@
   window.addEventListener('resize', ajustarEspacioParaElResumen);
 
   el('search-input').addEventListener('input', render);
+
+  el('ayuda-acceso-btn').addEventListener('click', () => {
+    el('ayuda-acceso-modal').classList.remove('hidden');
+  });
+  el('ayuda-acceso-cerrar').addEventListener('click', () => {
+    el('ayuda-acceso-modal').classList.add('hidden');
+  });
 
   el('confirm-order-btn').addEventListener('click', () => {
     el('checkout-modal').classList.remove('hidden');
