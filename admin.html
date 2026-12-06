@@ -50,6 +50,13 @@
         🔊 Leer en voz alta
         <span class="ayuda-btn" data-ayuda="Si lo dejas activado, el panel te va a leer en voz alta el peso que vas escribiendo (ej. 'quinientos cincuenta gramos') y el resultado al guardar. Si lo desactivas, el panel se queda en silencio y solo lo tienes que leer en pantalla. Lo puedes prender o apagar cuando quieras.">?</span>
       </label>
+      <div class="flex items-center gap-2">
+        <select id="voz-select" class="flex-1 border rounded px-2 py-1 text-xs">
+          <option value="">Cargando voces…</option>
+        </select>
+        <button id="voz-probar" class="shrink-0 border border-primary text-primary rounded-md px-2 py-1 text-xs font-bold">Probar</button>
+      </div>
+      <p class="text-xs text-gray-500">Elige la voz que más te guste de las que tiene tu computadora o celular, y dale "Probar" para escucharla.</p>
     </div>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4">
@@ -217,30 +224,51 @@
     if (!modoVozCheckbox.checked && window.speechSynthesis) window.speechSynthesis.cancel();
   });
   let vozEspanolElegida = null;
-  function elegirVozEspanol() {
+  let vocesEspanol = [];
+  const vozSelect = document.getElementById('voz-select');
+
+  function poblarSelectorDeVoces() {
     if (!('speechSynthesis' in window)) return;
-    const voces = window.speechSynthesis.getVoices();
-    if (!voces.length) return;
+    const todas = window.speechSynthesis.getVoices();
+    if (!todas.length) return;
+    vocesEspanol = todas.filter(v => v.lang && v.lang.toLowerCase().startsWith('es'));
+    if (!vocesEspanol.length) vocesEspanol = todas; // si no hay español, muestra todas
+
+    const guardada = localStorage.getItem('delias_voz_nombre');
+    vozSelect.innerHTML = vocesEspanol.map(v => `<option value="${v.name}">${v.name} (${v.lang})</option>`).join('');
+    const match = vocesEspanol.find(v => v.name === guardada);
     vozEspanolElegida =
-      voces.find(v => v.lang === 'es-MX') ||
-      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es-mx')) ||
-      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es-419')) ||
-      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es-us')) ||
-      voces.find(v => v.lang && v.lang.toLowerCase().startsWith('es')) ||
-      null;
+      match ||
+      vocesEspanol.find(v => v.lang === 'es-MX') ||
+      vocesEspanol.find(v => v.lang && v.lang.toLowerCase().startsWith('es-mx')) ||
+      vocesEspanol.find(v => v.lang && v.lang.toLowerCase().startsWith('es-419')) ||
+      vocesEspanol[0];
+    if (vozEspanolElegida) vozSelect.value = vozEspanolElegida.name;
   }
   if ('speechSynthesis' in window) {
-    elegirVozEspanol();
-    window.speechSynthesis.addEventListener('voiceschanged', elegirVozEspanol);
+    poblarSelectorDeVoces();
+    window.speechSynthesis.addEventListener('voiceschanged', poblarSelectorDeVoces);
   }
-  function hablar(texto) {
-    if (!modoVozCheckbox.checked || !texto) return;
-    if (!('speechSynthesis' in window)) return;
+  function hablarForzado(texto) {
+    if (!('speechSynthesis' in window) || !texto) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto);
     if (vozEspanolElegida) { u.voice = vozEspanolElegida; u.lang = vozEspanolElegida.lang; }
     else { u.lang = 'es-MX'; }
     window.speechSynthesis.speak(u);
+  }
+  vozSelect.addEventListener('change', () => {
+    vozEspanolElegida = vocesEspanol.find(v => v.name === vozSelect.value) || null;
+    if (vozEspanolElegida) localStorage.setItem('delias_voz_nombre', vozEspanolElegida.name);
+    hablarForzado('Así suena esta voz. Quinientos cincuenta gramos.');
+  });
+  document.getElementById('voz-probar').addEventListener('click', () => {
+    hablarForzado('Así suena esta voz. Quinientos cincuenta gramos.');
+  });
+
+  function hablar(texto) {
+    if (!modoVozCheckbox.checked) return;
+    hablarForzado(texto);
   }
   let hablarPesoTimeout = null;
   function hablarPesoConPausa(texto) {
