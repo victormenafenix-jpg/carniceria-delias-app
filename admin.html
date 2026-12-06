@@ -87,6 +87,13 @@
       🔔 Hay pedidos nuevos — toca para verlos
     </button>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4">
+      <p class="font-bold text-sm mb-2">Ver pedidos
+        <span class="ayuda-btn" data-ayuda="Elige qué pedidos quieres ver en la lista: todos, o solo los que están en un estatus (ej. solo los que ya salieron con repartidor, o solo los que ya se entregaron). Esto no cambia los pedidos, solo filtra qué ves en pantalla.">?</span>
+      </p>
+      <div id="filtro-estatus-row" class="flex items-center flex-wrap gap-1"></div>
+    </div>
+
     <div id="pedidos-list" class="flex flex-col gap-4">
       <p class="text-gray-500">Cargando pedidos…</p>
     </div>
@@ -527,6 +534,24 @@
   }
 
   const listEl = document.getElementById('pedidos-list');
+  let filtroEstatusActual = 'todos';
+  function renderFiltroEstatus() {
+    const row = document.getElementById('filtro-estatus-row');
+    const opciones = ['todos', ...ESTATUS_PASOS];
+    row.innerHTML = opciones.map(op => {
+      const activo = op === filtroEstatusActual;
+      const label = op === 'todos' ? 'Todos' : op;
+      const clase = activo ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600';
+      return `<button data-filtro-estatus="${op}" class="shrink-0 ${clase} rounded-full px-2 py-1 text-[11px] font-bold">${label}</button>`;
+    }).join('');
+    row.querySelectorAll('[data-filtro-estatus]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        filtroEstatusActual = btn.dataset.filtroEstatus;
+        renderFiltroEstatus();
+        load();
+      });
+    });
+  }
   const mensajeTextarea = document.getElementById('mensaje-nota');
 
   const ligaMapsInput = document.getElementById('liga-maps');
@@ -1166,6 +1191,15 @@
       .order('creado_en', { ascending: false })
       .limit(20);
     if (sesion.sucursalId) consulta = consulta.eq('sucursal_id', sesion.sucursalId);
+    if (filtroEstatusActual !== 'todos') {
+      // Un pedido sin estatus guardado todavía se cuenta como "Entró" (ver renderEstatus abajo),
+      // así que al filtrar por "Entró" incluimos también los que no tienen estatus guardado.
+      if (filtroEstatusActual === 'Entró') {
+        consulta = consulta.or('estatus.eq.Entró,estatus.is.null');
+      } else {
+        consulta = consulta.eq('estatus', filtroEstatusActual);
+      }
+    }
     const { data: pedidos, error } = await consulta;
 
     if (error) {
@@ -1173,7 +1207,9 @@
       return;
     }
     if (!pedidos.length) {
-      listEl.innerHTML = '<p class="text-gray-500">No hay pedidos todavía.</p>';
+      listEl.innerHTML = filtroEstatusActual === 'todos'
+        ? '<p class="text-gray-500">No hay pedidos todavía.</p>'
+        : '<p class="text-gray-500">No hay pedidos con ese estatus.</p>';
       return;
     }
 
@@ -1360,6 +1396,7 @@
   }
 
   modoGramosCheckbox.addEventListener('change', load);
+  renderFiltroEstatus();
   cargarNegocio().then(() => { cargarPaquetes(); load(); });
 })();
 </script>
