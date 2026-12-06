@@ -194,6 +194,8 @@
   let productos = [];
   let disponibilidad = {}; // producto_id -> estado for active sucursal
   let ofertas = {}; // producto_id -> { precio, etiqueta } para la sucursal activa, cuando hay oferta
+  let ofertasPorSucursal = {}; // sucursal_id -> { producto_id -> { precio, etiqueta } }, de TODAS las sucursales (solo si Elías activó comparar precios)
+  let compararSucursalesActivo = false;
   let activeCategoryId = 'todos';
   let cart = {}; // producto_id -> { qty, producto }
   let paquetes = [];
@@ -260,6 +262,7 @@
     negocio = negocios[0];
     el('negocio-nombre').textContent = negocio.nombre;
     renderHorarioBanner();
+    compararSucursalesActivo = !!negocio.comparar_sucursales;
 
     const { data: sucs } = await sb.from('sucursales').select('*').eq('negocio_id', negocio.id).eq('activo', true);
     sucursales = sucs || [];
@@ -270,6 +273,14 @@
       sucursalActivaId = e.target.value;
       loadDisponibilidad().then(render);
     });
+    if (compararSucursalesActivo && sucursales.length > 1) {
+      const { data: psTodas } = await sb.from('producto_sucursal').select('producto_id, sucursal_id, precio_oferta, etiqueta_oferta').in('sucursal_id', sucursales.map(s => s.id));
+      (psTodas || []).forEach(row => {
+        if (row.precio_oferta == null) return;
+        if (!ofertasPorSucursal[row.sucursal_id]) ofertasPorSucursal[row.sucursal_id] = {};
+        ofertasPorSucursal[row.sucursal_id][row.producto_id] = { precio: Number(row.precio_oferta), etiqueta: row.etiqueta_oferta || 'Oferta de tienda' };
+      });
+    }
 
     const { data: cats } = await sb.from('categorias').select('*').eq('negocio_id', negocio.id).order('orden');
     categorias = cats || [];
@@ -355,11 +366,26 @@
     return oferta ? oferta.precio : Number(p.precio);
   }
 
+  // Si Elías activó "comparar sucursales", precio de este producto en las OTRAS sucursales (si es distinto al de la activa).
+  function preciosEnOtrasSucursales(p) {
+    if (!compararSucursalesActivo) return [];
+    const propio = precioEfectivo(p);
+    return sucursales
+      .filter(s => s.id !== sucursalActivaId)
+      .map(s => {
+        const ofertaAlli = ofertasPorSucursal[s.id] ? ofertasPorSucursal[s.id][p.id] : null;
+        const precioAlli = ofertaAlli ? ofertaAlli.precio : Number(p.precio);
+        return { nombre: s.nombre, precio: precioAlli };
+      })
+      .filter(o => Math.abs(o.precio - propio) > 0.001);
+  }
+
   function renderCategoryTabs() {
     const nav = el('category-tabs');
     const allBtn = `<button data-cat="todos" class="cat-btn shrink-0 px-3.5 py-2 rounded-full border font-bold text-sm whitespace-nowrap bg-primary text-white border-gold">Todos</button>`;
     const catsHtml = categorias.map(c => `<button data-cat="${c.id}" class="cat-btn shrink-0 px-3.5 py-2 rounded-full border font-bold text-sm whitespace-nowrap bg-white text-[#1A1C1A] border-gray-300">${c.nombre}</button>`).join('');
-    nav.innerHTML = allBtn + catsHtml;
+    const ofertasBtn = `<button data-cat="ofertas" class="cat-btn shrink-0 px-3.5 py-2 rounded-full border font-bold text-sm whitespace-nowrap bg-white text-[#1A1C1A] border-gray-300">🏷️ Ofertas</button>`;
+    nav.innerHTML = allBtn + catsHtml + ofertasBtn;
     nav.querySelectorAll('.cat-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         activeCategoryId = btn.dataset.cat;
@@ -394,6 +420,7 @@
     const agotado = estaAgotado(p);
     const parecidos = agotado ? productosParecidos(p, 3) : [];
     const oferta = ofertas[p.id];
+    const otrasSucursales = preciosEnOtrasSucursales(p);
     return `
     <article class="bg-white border border-gray-200 rounded-md p-4 flex flex-col gap-3">
       <header class="flex items-start justify-between gap-3">
@@ -405,6 +432,9 @@
           ` : `
             <p class="text-xs text-gray-500">$${p.precio}/${p.unidad}</p>
           `}
+          ${otrasSucursales.length ? `
+            <p class="text-[11px] text-gray-400">${otrasSucursales.map(o => `📍 En ${o.nombre}: $${o.precio.toFixed(2)}/${p.unidad}`).join(' · ')}</p>
+          ` : ''}
         </div>
         <span class="font-bold text-primary tabular-nums shrink-0">${qty > 0 ? money(subtotal) : ''}</span>
       </header>
@@ -454,7 +484,9 @@
     const list = el('product-list');
     const query = (el('search-input').value || '').trim().toLowerCase();
     let filtered = productos.filter(p => {
-      const matchesCat = activeCategoryId === 'todos' || p.categoria_id === activeCategoryId;
+      const matchesCat = activeCategoryId === 'todos' ? true
+        : activeCategoryId === 'ofertas' ? !!ofertas[p.id]
+        : p.categoria_id === activeCategoryId;
       const matchesQuery = !query || p.nombre.toLowerCase().includes(query);
       return matchesCat && matchesQuery;
     });
@@ -470,7 +502,9 @@
       }
     }
 
-    if (!filtered.length && !sugerenciasBusqueda.length) {
+    if (!filtered.length && activeCategoryId === 'ofertas' && !query) {
+      list.innerHTML = '<p class="text-sm text-gray-500 text-center py-8">Por ahora no hay ofertas activas. Vuelve pronto.</p>';
+    } else if (!filtered.length && !sugerenciasBusqueda.length) {
       list.innerHTML = '<p class="text-sm text-gray-500 text-center py-8">No se encontraron productos.</p>';
     } else if (!filtered.length) {
       list.innerHTML = `<p class="text-sm text-gray-500 text-center pt-2">No encontramos exactamente "${query}", pero esto puede servirte:</p>`

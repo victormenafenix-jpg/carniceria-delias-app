@@ -211,6 +211,12 @@
       <div id="precios-admin-list" class="flex flex-col gap-2">
         <p class="text-xs text-gray-500">Cargando productos…</p>
       </div>
+      <div class="border-t mt-3 pt-3 flex items-center gap-2">
+        <input type="checkbox" id="comparar-sucursales-check" class="w-4 h-4">
+        <label for="comparar-sucursales-check" class="text-xs font-bold text-gray-600">Mostrarle al cliente el precio de la otra sucursal al buscar un producto</label>
+        <span class="ayuda-btn" data-ayuda="Si lo activas, cuando un cliente busque un producto que cuesta distinto en tus dos sucursales (por precio normal o por oferta), va a ver también el precio de la otra sucursal. Actívalo solo si quieres que el cliente pueda comparar y elegir dónde comprarle más barato. Apagado por defecto.">?</span>
+        <span id="comparar-sucursales-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
+      </div>
     </div>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4" data-dueno="1">
@@ -577,12 +583,26 @@
   let horarioActual = {};
 
   async function cargarNegocio() {
-    const { data, error } = await sb.from('negocios').select('id, mensaje_nota, liga_resena_google, horario_semana').eq('slug', NEGOCIO_SLUG).single();
+    const { data, error } = await sb.from('negocios').select('id, mensaje_nota, liga_resena_google, horario_semana, comparar_sucursales').eq('slug', NEGOCIO_SLUG).single();
     if (!error && data) {
       negocioId = data.id;
       mensajeNotaActual = data.mensaje_nota || mensajeNotaActual;
       ligaMapsActual = data.liga_resena_google || '';
       horarioActual = data.horario_semana || {};
+      const compararCheck = document.getElementById('comparar-sucursales-check');
+      if (compararCheck) {
+        compararCheck.checked = !!data.comparar_sucursales;
+        if (!compararCheck.dataset.wired) {
+          compararCheck.dataset.wired = '1';
+          compararCheck.addEventListener('change', async () => {
+            const { error: errComp } = await sb.from('negocios').update({ comparar_sucursales: compararCheck.checked }).eq('id', negocioId);
+            if (errComp) { alert('Error al guardar: ' + errComp.message); compararCheck.checked = !compararCheck.checked; return; }
+            const ok = document.getElementById('comparar-sucursales-ok');
+            ok.classList.remove('hidden');
+            setTimeout(() => ok.classList.add('hidden'), 2000);
+          });
+        }
+      }
     }
     mensajeTextarea.value = mensajeNotaActual;
     ligaMapsInput.value = ligaMapsActual;
