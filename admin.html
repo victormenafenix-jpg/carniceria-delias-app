@@ -41,6 +41,42 @@
       <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. No compartas este link ni la clave.</p>
     </header>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="pedidos_completo">
+      <p class="font-bold text-sm mb-2">Pegar pedido de WhatsApp
+        <span class="ayuda-btn" data-ayuda="Si un cliente te manda su pedido por WhatsApp en vez de usar la app, pega aquí ese mensaje tal cual. El sistema lo va a leer e intentar armar el pedido (nombre, teléfono, productos, cantidades). Siempre revisa y corrige antes de guardar — nunca se guarda solo.">?</span>
+      </p>
+      <textarea id="whatsapp-texto" rows="4" class="w-full border rounded px-2 py-1 text-sm" placeholder="Pega aquí el mensaje del cliente, ej.: Hola buenas tardes soy Juan Pérez 9811234567, me manda medio kilo de pulpa y una bolsa de manteca, pago en efectivo, mi dirección es..."></textarea>
+      <div class="flex items-center gap-2 mt-2">
+        <button id="whatsapp-interpretar" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Interpretar pedido</button>
+        <span id="whatsapp-cargando" class="hidden text-xs text-gray-500">Leyendo el mensaje…</span>
+        <span id="whatsapp-error" class="hidden text-xs text-red-600"></span>
+      </div>
+
+      <div id="whatsapp-revision" class="hidden flex flex-col gap-2 border-t pt-3 mt-3">
+        <div id="whatsapp-falta" class="hidden text-xs bg-yellow-50 border border-yellow-300 text-yellow-800 rounded p-2"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="text" id="whatsapp-nombre" placeholder="Nombre del cliente" class="border rounded px-2 py-1 text-sm">
+          <input type="text" id="whatsapp-telefono" placeholder="Teléfono / WhatsApp" class="border rounded px-2 py-1 text-sm">
+        </div>
+        <input type="text" id="whatsapp-direccion" placeholder="Dirección (vacío si pasa a recoger)" class="border rounded px-2 py-1 text-sm">
+        <div class="grid grid-cols-2 gap-2">
+          <select id="whatsapp-sucursal" class="border rounded px-2 py-1 text-sm"></select>
+          <input type="text" id="whatsapp-forma-pago" placeholder="Forma de pago" class="border rounded px-2 py-1 text-sm">
+        </div>
+        <label class="text-xs text-gray-600">Costo de envío
+          <input type="number" step="0.01" id="whatsapp-envio" value="35" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
+        </label>
+        <p class="text-xs font-bold text-gray-600 mt-1">Productos (revisa que estén bien antes de guardar)</p>
+        <div id="whatsapp-productos" class="flex flex-col gap-1"></div>
+        <button id="whatsapp-agregar-producto" class="text-xs font-bold text-primary text-left">+ Agregar producto</button>
+        <textarea id="whatsapp-notas" rows="2" placeholder="Notas adicionales del pedido (opcional)" class="w-full border rounded px-2 py-1 text-sm"></textarea>
+        <div class="flex items-center gap-2 mt-1">
+          <button id="whatsapp-crear" class="bg-primary text-white rounded-md px-3 py-2 text-sm font-bold">Crear pedido</button>
+          <button id="whatsapp-cancelar" class="text-gray-500 text-xs font-bold">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
     <div class="bg-white rounded-lg shadow px-3 py-2 mb-4 text-xs flex flex-col gap-2">
       <div class="flex items-center justify-between">
         <span>Conectado como <strong id="usuario-nombre-actual"></strong> (<span id="usuario-rol-actual"></span>)</span>
@@ -178,43 +214,9 @@
       </div>
     </div>
 
-    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="pedidos_completo">
-      <p class="font-bold text-sm mb-2">Pegar pedido de WhatsApp
-        <span class="ayuda-btn" data-ayuda="Si un cliente te manda su pedido por WhatsApp en vez de usar la app, pega aquí ese mensaje tal cual. El sistema lo va a leer e intentar armar el pedido (nombre, teléfono, productos, cantidades). Siempre revisa y corrige antes de guardar — nunca se guarda solo.">?</span>
-      </p>
-      <textarea id="whatsapp-texto" rows="4" class="w-full border rounded px-2 py-1 text-sm" placeholder="Pega aquí el mensaje del cliente, ej.: Hola buenas tardes soy Juan Pérez 9811234567, me manda medio kilo de pulpa y una bolsa de manteca, pago en efectivo, mi dirección es..."></textarea>
-      <div class="flex items-center gap-2 mt-2">
-        <button id="whatsapp-interpretar" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Interpretar pedido</button>
-        <span id="whatsapp-cargando" class="hidden text-xs text-gray-500">Leyendo el mensaje…</span>
-        <span id="whatsapp-error" class="hidden text-xs text-red-600"></span>
-      </div>
 
-      <div id="whatsapp-revision" class="hidden flex flex-col gap-2 border-t pt-3 mt-3">
-        <div id="whatsapp-falta" class="hidden text-xs bg-yellow-50 border border-yellow-300 text-yellow-800 rounded p-2"></div>
-        <div class="grid grid-cols-2 gap-2">
-          <input type="text" id="whatsapp-nombre" placeholder="Nombre del cliente" class="border rounded px-2 py-1 text-sm">
-          <input type="text" id="whatsapp-telefono" placeholder="Teléfono / WhatsApp" class="border rounded px-2 py-1 text-sm">
-        </div>
-        <input type="text" id="whatsapp-direccion" placeholder="Dirección (vacío si pasa a recoger)" class="border rounded px-2 py-1 text-sm">
-        <div class="grid grid-cols-2 gap-2">
-          <select id="whatsapp-sucursal" class="border rounded px-2 py-1 text-sm"></select>
-          <input type="text" id="whatsapp-forma-pago" placeholder="Forma de pago" class="border rounded px-2 py-1 text-sm">
-        </div>
-        <label class="text-xs text-gray-600">Costo de envío
-          <input type="number" step="0.01" id="whatsapp-envio" value="35" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
-        </label>
-        <p class="text-xs font-bold text-gray-600 mt-1">Productos (revisa que estén bien antes de guardar)</p>
-        <div id="whatsapp-productos" class="flex flex-col gap-1"></div>
-        <button id="whatsapp-agregar-producto" class="text-xs font-bold text-primary text-left">+ Agregar producto</button>
-        <textarea id="whatsapp-notas" rows="2" placeholder="Notas adicionales del pedido (opcional)" class="w-full border rounded px-2 py-1 text-sm"></textarea>
-        <div class="flex items-center gap-2 mt-1">
-          <button id="whatsapp-crear" class="bg-primary text-white rounded-md px-3 py-2 text-sm font-bold">Crear pedido</button>
-          <button id="whatsapp-cancelar" class="text-gray-500 text-xs font-bold">Cancelar</button>
-        </div>
-      </div>
-    </div>
 
-    <button id="aviso-pedidos-nuevos" class="hidden w-full bg-gold text-white rounded-md py-2 text-sm font-bold mb-3 animate-pulse" style="background:#C89D3C;">
+        <button id="aviso-pedidos-nuevos" class="hidden w-full bg-gold text-white rounded-md py-2 text-sm font-bold mb-3 animate-pulse" style="background:#C89D3C;">
       🔔 Hay pedidos nuevos — toca para verlos
     </button>
 
@@ -827,11 +829,24 @@
     const buscado = nombreBuscado.toLowerCase();
     let exacto = productosCatalogo.find(p => p.nombre.toLowerCase() === buscado);
     if (exacto) return exacto;
-    let parcial = productosCatalogo.find(p => p.nombre.toLowerCase().includes(buscado) || buscado.includes(p.nombre.toLowerCase()));
-    if (parcial) return parcial;
+    // Entre varios que coincidan parcialmente (ej. "Chuleta" y "Chuleta ahumada" ambos
+    // calzan con "chuleta ahumada"), nos quedamos con el nombre más largo/específico,
+    // no con el primero que aparezca.
+    const candidatosParciales = productosCatalogo.filter(p => {
+      const n = p.nombre.toLowerCase();
+      return n.includes(buscado) || buscado.includes(n);
+    });
+    if (candidatosParciales.length) {
+      candidatosParciales.sort((a, b) => b.nombre.length - a.nombre.length);
+      return candidatosParciales[0];
+    }
     const palabras = buscado.split(/\s+/).filter(w => w.length >= 3);
-    let porPalabra = productosCatalogo.find(p => palabras.some(w => p.nombre.toLowerCase().includes(w)));
-    return porPalabra || productosCatalogo[0] || null;
+    const candidatosPorPalabra = productosCatalogo.filter(p => palabras.some(w => p.nombre.toLowerCase().includes(w)));
+    if (candidatosPorPalabra.length) {
+      candidatosPorPalabra.sort((a, b) => b.nombre.length - a.nombre.length);
+      return candidatosPorPalabra[0];
+    }
+    return productosCatalogo[0] || null;
   }
 
   function renderWhatsappProductos() {
