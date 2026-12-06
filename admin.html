@@ -524,7 +524,10 @@
           <p class="font-bold">${u.nombre} ${u.activo ? '' : '(inactivo)'}</p>
           <p class="text-gray-500">${permisosTexto}${suc ? ' · Solo ' + suc.nombre : ''}</p>
         </div>
-        <button data-toggle-usuario="${u.id}" data-activo="${u.activo}" class="shrink-0 border rounded px-2 py-1 font-bold">${u.activo ? 'Desactivar' : 'Activar'}</button>
+        <div class="flex items-center gap-1 shrink-0">
+          <button data-restablecer-usuario="${u.id}" data-nombre="${u.nombre}" class="border rounded px-2 py-1 font-bold">Nueva clave</button>
+          <button data-toggle-usuario="${u.id}" data-activo="${u.activo}" class="border rounded px-2 py-1 font-bold">${u.activo ? 'Desactivar' : 'Activar'}</button>
+        </div>
       </div>`;
     }).join('');
     cont.querySelectorAll('[data-toggle-usuario]').forEach(btn => {
@@ -533,6 +536,19 @@
         const activo = btn.dataset.activo === 'true';
         await sb.rpc('panel_toggle_usuario', { p_slug: NEGOCIO_SLUG, p_clave_dueno: sesion.clave, p_usuario_id: id, p_activo: !activo });
         cargarUsuarios();
+      });
+    });
+    cont.querySelectorAll('[data-restablecer-usuario]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.restablecerUsuario;
+        const nombre = btn.dataset.nombre;
+        const nueva = prompt('Clave nueva para ' + nombre + ' (mándasela por WhatsApp o correo; ella la puede cambiar después con "Cambiar mi clave"):');
+        if (!nueva || !nueva.trim()) return;
+        const { data: ok, error } = await sb.rpc('panel_restablecer_clave', {
+          p_slug: NEGOCIO_SLUG, p_clave_dueno: sesion.clave, p_usuario_id: id, p_clave_nueva: nueva.trim()
+        });
+        if (error || !ok) { alert('No se pudo cambiar la clave.'); return; }
+        alert('Clave actualizada. Mándasela a ' + nombre + '.');
       });
     });
   }
