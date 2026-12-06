@@ -65,6 +65,12 @@
       <!-- Category tabs -->
       <nav id="category-tabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></nav>
 
+      <!-- Paquetes / combos -->
+      <section id="paquetes-section" class="hidden flex flex-col gap-3">
+        <h2 class="font-display text-lg">Paquetes y combos</h2>
+        <div id="paquetes-list" class="flex flex-col gap-3"></div>
+      </section>
+
       <div class="flex items-baseline justify-between">
         <h2 class="font-display text-lg">Catálogo</h2>
         <span id="item-count-label" class="text-xs text-gray-500"></span>
@@ -156,6 +162,8 @@
   let disponibilidad = {}; // producto_id -> estado for active sucursal
   let activeCategoryId = 'todos';
   let cart = {}; // producto_id -> { qty, producto }
+  let paquetes = [];
+  let cartPaquetes = {}; // paquete_id -> { qty, paquete }
 
   const el = (id) => document.getElementById(id);
 
@@ -188,8 +196,62 @@
     const { data: prods } = await sb.from('productos').select('*').eq('negocio_id', negocio.id).eq('activo', true);
     productos = prods || [];
 
+    await loadPaquetes();
     await loadDisponibilidad();
     render();
+  }
+
+  async function loadPaquetes() {
+    const { data: pks } = await sb.from('paquetes').select('*, paquete_items(*, productos(nombre))').eq('negocio_id', negocio.id).eq('activo', true);
+    paquetes = pks || [];
+  }
+
+  function renderPaquetes() {
+    const section = el('paquetes-section');
+    const list = el('paquetes-list');
+    if (!paquetes.length) { section.classList.add('hidden'); return; }
+    section.classList.remove('hidden');
+    list.innerHTML = paquetes.map(pk => {
+      const detalle = (pk.paquete_items || [])
+        .map(it => `${it.cantidad ? it.cantidad + ' ' : ''}${it.productos?.nombre || ''}`.trim())
+        .filter(Boolean).join(' + ');
+      const qty = cartPaquetes[pk.id]?.qty || 0;
+      const subtotal = qty * parseFloat(pk.precio);
+      return `
+      <article class="bg-white border border-gold rounded-md p-4 flex flex-col gap-2">
+        <header class="flex items-start justify-between gap-3">
+          <div class="flex flex-col gap-1 min-w-0">
+            <h3 class="font-bold text-sm">${pk.nombre}</h3>
+            ${detalle ? `<p class="text-xs text-gray-500">${detalle}</p>` : ''}
+            ${pk.descripcion ? `<p class="text-xs text-gray-500">${pk.descripcion}</p>` : ''}
+            <p class="text-xs font-bold text-primary">$${Number(pk.precio).toFixed(2)}</p>
+          </div>
+          <span class="font-bold text-primary tabular-nums shrink-0">${qty > 0 ? money(subtotal) : ''}</span>
+        </header>
+        <footer class="flex items-center justify-end pt-2 border-t border-gray-100">
+          <div class="inline-flex items-center bg-gray-100 border border-gray-300 rounded-full p-1 gap-1">
+            <button data-pk-action="dec" data-pk-id="${pk.id}" class="w-8 h-8 rounded-full bg-white text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">remove</span>
+            </button>
+            <span class="min-w-[2rem] text-center text-sm font-bold tabular-nums">${qty}</span>
+            <button data-pk-action="inc" data-pk-id="${pk.id}" class="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">add</span>
+            </button>
+          </div>
+        </footer>
+      </article>`;
+    }).join('');
+
+    list.querySelectorAll('[data-pk-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.pkId;
+        const paquete = paquetes.find(p => p.id === id);
+        const current = cartPaquetes[id]?.qty || 0;
+        const next = btn.dataset.pkAction === 'inc' ? current + 1 : Math.max(0, current - 1);
+        if (next <= 0) { delete cartPaquetes[id]; } else { cartPaquetes[id] = { qty: next, paquete }; }
+        render();
+      });
+    });
   }
 
   async function loadDisponibilidad() {
@@ -222,6 +284,7 @@
   }
 
   function render() {
+    renderPaquetes();
     const list = el('product-list');
     const query = (el('search-input').value || '').trim().toLowerCase();
     let filtered = productos.filter(p => {
@@ -291,7 +354,8 @@
     const itemCount = Object.keys(cart).length;
     el('item-count-label').textContent = itemCount ? `${itemCount} producto${itemCount === 1 ? '' : 's'}` : '';
 
-    const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * parseFloat(item.producto.precio), 0);
+    const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * parseFloat(item.producto.precio), 0)
+      + Object.values(cartPaquetes).reduce((sum, item) => sum + item.qty * parseFloat(item.paquete.precio), 0);
     const envio = productsTotal > 0 ? 35 : 0;
     el('summary-products').textContent = money(productsTotal);
     el('summary-envio').textContent = money(envio);
@@ -343,7 +407,8 @@
       }).select().single();
       if (dErr) throw dErr;
 
-      const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * parseFloat(item.producto.precio), 0);
+      const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * parseFloat(item.producto.precio), 0)
+        + Object.values(cartPaquetes).reduce((sum, item) => sum + item.qty * parseFloat(item.paquete.precio), 0);
       const envio = 35;
       const toleranciaGrs = parseInt(el('tolerancia-grs').value, 10);
       const { data: pedido, error: pErr } = await sb.from('pedidos').insert({
@@ -366,7 +431,14 @@
         precio_unitario: item.producto.precio,
         subtotal: item.qty * parseFloat(item.producto.precio)
       }));
-      const { error: iErr } = await sb.from('pedido_items').insert(items);
+      const itemsPaquetes = Object.values(cartPaquetes).map(item => ({
+        pedido_id: pedido.id,
+        paquete_id: item.paquete.id,
+        cantidad: item.qty,
+        precio_unitario: item.paquete.precio,
+        subtotal: item.qty * parseFloat(item.paquete.precio)
+      }));
+      const { error: iErr } = await sb.from('pedido_items').insert([...items, ...itemsPaquetes]);
       if (iErr) throw iErr;
 
       el('folio-display').textContent = '#' + pedido.folio;
@@ -374,6 +446,7 @@
       el('checkout-modal').classList.add('hidden');
       el('success-modal').classList.remove('hidden');
       cart = {};
+      cartPaquetes = {};
       ['cliente-nombre', 'cliente-telefono', 'cliente-direccion', 'pedido-notas'].forEach(id => el(id).value = '');
       render();
     } catch (e) {

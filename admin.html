@@ -65,6 +65,21 @@
       <p class="text-xs text-gray-500 mt-2">Esta liga se ofrece al cliente después de que responde la encuesta del pedido, solo si no la ha usado antes.</p>
     </div>
 
+    <div class="bg-white rounded-lg shadow p-3 mb-4">
+      <p class="font-bold text-sm mb-2">Paquetes / combos</p>
+      <div id="paquetes-admin-list" class="flex flex-col gap-2 mb-3"></div>
+      <div class="border-t pt-3 flex flex-col gap-2">
+        <p class="text-xs font-bold text-gray-600">Nuevo paquete</p>
+        <input type="text" id="nuevo-paquete-nombre" class="w-full border rounded px-2 py-1 text-sm" placeholder="Nombre del paquete (ej. Combo caldo)">
+        <input type="number" step="0.01" id="nuevo-paquete-precio" class="w-full border rounded px-2 py-1 text-sm" placeholder="Precio del paquete ($)">
+        <textarea id="nuevo-paquete-descripcion" rows="1" class="w-full border rounded px-2 py-1 text-sm" placeholder="Descripción (opcional)"></textarea>
+        <div id="nuevo-paquete-items" class="flex flex-col gap-1"></div>
+        <button id="nuevo-paquete-agregar-item" class="text-xs font-bold text-primary text-left">+ Agregar producto al paquete</button>
+        <button id="nuevo-paquete-guardar" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar paquete</button>
+        <span id="nuevo-paquete-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
+      </div>
+    </div>
+
     <div id="pedidos-list" class="flex flex-col gap-4">
       <p class="text-gray-500">Cargando pedidos…</p>
     </div>
@@ -112,6 +127,9 @@
   let negocioId = null;
   let mensajeNotaActual = 'Gracias por tu preferencia.';
   let ligaMapsActual = '';
+  let productosCatalogo = [];
+  let paquetesAdmin = [];
+  let nuevoPaqueteItems = [];
 
   const UNIDADES = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
     'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
@@ -171,7 +189,96 @@
     }
     mensajeTextarea.value = mensajeNotaActual;
     ligaMapsInput.value = ligaMapsActual;
+
+    const { data: prods } = await sb.from('productos').select('id, nombre, unidad').eq('negocio_id', negocioId).eq('activo', true);
+    productosCatalogo = prods || [];
   }
+
+  async function cargarPaquetes() {
+    const { data } = await sb.from('paquetes').select('*, paquete_items(*, productos(nombre))').eq('negocio_id', negocioId).order('creado_en', { ascending: false });
+    paquetesAdmin = data || [];
+    renderPaquetesAdmin();
+  }
+
+  function renderPaquetesAdmin() {
+    const cont = document.getElementById('paquetes-admin-list');
+    if (!paquetesAdmin.length) {
+      cont.innerHTML = '<p class="text-xs text-gray-500">Todavía no hay paquetes creados.</p>';
+      return;
+    }
+    cont.innerHTML = paquetesAdmin.map(pk => {
+      const detalle = (pk.paquete_items || []).map(it => `${it.cantidad ? it.cantidad + ' ' : ''}${it.productos?.nombre || ''}`.trim()).filter(Boolean).join(' + ');
+      return `
+      <div class="flex items-center justify-between gap-2 border rounded px-2 py-1.5 text-xs">
+        <div>
+          <p class="font-bold">${pk.nombre} — $${Number(pk.precio).toFixed(2)} ${pk.activo ? '' : '(inactivo)'}</p>
+          <p class="text-gray-500">${detalle}</p>
+        </div>
+        <button data-toggle-paquete="${pk.id}" data-activo="${pk.activo}" class="shrink-0 border rounded px-2 py-1 font-bold">${pk.activo ? 'Desactivar' : 'Activar'}</button>
+      </div>`;
+    }).join('');
+    cont.querySelectorAll('[data-toggle-paquete]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.togglePaquete;
+        const activo = btn.dataset.activo === 'true';
+        await sb.from('paquetes').update({ activo: !activo }).eq('id', id);
+        cargarPaquetes();
+      });
+    });
+  }
+
+  function renderNuevoPaqueteItems() {
+    const cont = document.getElementById('nuevo-paquete-items');
+    cont.innerHTML = nuevoPaqueteItems.map((it, idx) => `
+      <div class="flex items-center gap-1" data-item-idx="${idx}">
+        <select data-item-producto class="flex-1 border rounded px-1 py-1 text-xs">
+          ${productosCatalogo.map(p => `<option value="${p.id}" ${p.id === it.productoId ? 'selected' : ''}>${p.nombre}</option>`).join('')}
+        </select>
+        <input type="text" data-item-cantidad value="${it.cantidadTexto || ''}" placeholder="ej. 1/2 kg" class="w-24 border rounded px-1 py-1 text-xs">
+        <button data-item-quitar class="text-red-600 text-xs font-bold px-1">✕</button>
+      </div>
+    `).join('');
+    cont.querySelectorAll('[data-item-idx]').forEach(row => {
+      const idx = Number(row.dataset.itemIdx);
+      row.querySelector('[data-item-producto]').addEventListener('change', (e) => { nuevoPaqueteItems[idx].productoId = e.target.value; });
+      row.querySelector('[data-item-cantidad]').addEventListener('input', (e) => { nuevoPaqueteItems[idx].cantidadTexto = e.target.value; });
+      row.querySelector('[data-item-quitar]').addEventListener('click', () => {
+        nuevoPaqueteItems.splice(idx, 1);
+        renderNuevoPaqueteItems();
+      });
+    });
+  }
+
+  document.getElementById('nuevo-paquete-agregar-item').addEventListener('click', () => {
+    if (!productosCatalogo.length) { alert('No se encontraron productos.'); return; }
+    nuevoPaqueteItems.push({ productoId: productosCatalogo[0].id, cantidadTexto: '' });
+    renderNuevoPaqueteItems();
+  });
+
+  document.getElementById('nuevo-paquete-guardar').addEventListener('click', async () => {
+    const nombre = document.getElementById('nuevo-paquete-nombre').value.trim();
+    const precio = parseFloat(document.getElementById('nuevo-paquete-precio').value);
+    const descripcion = document.getElementById('nuevo-paquete-descripcion').value.trim();
+    if (!nombre || !precio || precio <= 0) { alert('Falta el nombre o el precio del paquete.'); return; }
+    const { data: pk, error } = await sb.from('paquetes').insert({
+      negocio_id: negocioId, nombre, precio, descripcion: descripcion || null, activo: true
+    }).select().single();
+    if (error) { alert('Error al guardar el paquete: ' + error.message); return; }
+    const filas = nuevoPaqueteItems.filter(it => it.productoId).map(it => ({
+      paquete_id: pk.id, producto_id: it.productoId, cantidad: it.cantidadTexto || null
+    }));
+    if (filas.length) await sb.from('paquete_items').insert(filas);
+
+    document.getElementById('nuevo-paquete-nombre').value = '';
+    document.getElementById('nuevo-paquete-precio').value = '';
+    document.getElementById('nuevo-paquete-descripcion').value = '';
+    nuevoPaqueteItems = [];
+    renderNuevoPaqueteItems();
+    const ok = document.getElementById('nuevo-paquete-ok');
+    ok.classList.remove('hidden');
+    setTimeout(() => ok.classList.add('hidden'), 2000);
+    cargarPaquetes();
+  });
 
   document.getElementById('guardar-mensaje').addEventListener('click', async () => {
     const nuevo = mensajeTextarea.value;
@@ -202,9 +309,14 @@
     return mensajeNotaActual.replace(/\{nombre\}/gi, primerNombre);
   }
 
-  function renderNota(container, pedido, items) {
+  function renderNota(container, pedido, items, itemsPaquetes) {
     const usaReal = pedido.total_real != null;
     let filas = '';
+    for (const item of (itemsPaquetes || [])) {
+      const precio = Number(item.precio_unitario);
+      const cantidad = Number(item.cantidad) || 1;
+      filas += `<div class="flex justify-between"><span>${item.paquetes?.nombre || 'Paquete'} x${cantidad}</span><span>$${(precio * cantidad).toFixed(2)}</span></div>`;
+    }
     for (const item of items) {
       const precio = Number(item.precio_unitario);
       if (item.peso_real != null) {
@@ -246,10 +358,12 @@
 
     listEl.innerHTML = '';
     for (const pedido of pedidos) {
-      const { data: items } = await sb
+      const { data: allItems } = await sb
         .from('pedido_items')
-        .select('*, productos(nombre, unidad)')
+        .select('*, productos(nombre, unidad), paquetes(nombre)')
         .eq('pedido_id', pedido.id);
+      const items = (allItems || []).filter((it) => it.producto_id);
+      const itemsPaquetes = (allItems || []).filter((it) => it.paquete_id);
 
       const card = document.createElement('div');
       card.className = 'bg-white rounded-lg shadow p-4 flex flex-col gap-3';
@@ -309,7 +423,8 @@
         itemsWrap.appendChild(row);
       }
 
-      renderNota(card.querySelector('[data-nota]'), pedido, items);
+      const subtotalPaquetesFijo = itemsPaquetes.reduce((sum, it) => sum + Number(it.precio_unitario) * (Number(it.cantidad) || 1), 0);
+      renderNota(card.querySelector('[data-nota]'), pedido, items, itemsPaquetes);
 
       card.querySelector('[data-copiar-liga]').addEventListener('click', async () => {
         const liga = `${location.origin}/calificar.html?pedido=${pedido.id}`;
@@ -325,7 +440,7 @@
 
       card.querySelector('[data-save]').addEventListener('click', async () => {
         const inputs = card.querySelectorAll('[data-peso]');
-        let totalReal = 0;
+        let totalReal = subtotalPaquetesFijo;
         let gramosPedidosTotal = 0;
         let gramosRealTotal = 0;
         let allFilled = true;
@@ -356,7 +471,7 @@
         pedido.atendido_por = atendidoPor;
         pedido.repartidor_nombre = repartidorNombre;
         card.querySelector('[data-total-real]').textContent = '$' + totalConEnvio.toFixed(2);
-        renderNota(card.querySelector('[data-nota]'), pedido, items);
+        renderNota(card.querySelector('[data-nota]'), pedido, items, itemsPaquetes);
 
         const diffPesos = totalConEnvio - Number(pedido.total);
         const diffGramos = gramosRealTotal - gramosPedidosTotal;
@@ -383,7 +498,7 @@
   }
 
   modoGramosCheckbox.addEventListener('change', load);
-  cargarNegocio().then(load);
+  cargarNegocio().then(() => { cargarPaquetes(); load(); });
 })();
 </script>
 </body>
