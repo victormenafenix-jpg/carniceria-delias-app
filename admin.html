@@ -38,9 +38,23 @@
       <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. No compartas este link ni la clave.</p>
     </header>
 
-    <div class="flex items-center justify-between bg-white rounded-lg shadow px-3 py-2 mb-4 text-xs">
-      <span>Conectado como <strong id="usuario-nombre-actual"></strong> (<span id="usuario-rol-actual"></span>)</span>
-      <button id="cerrar-sesion" class="text-red-600 font-bold">Cambiar usuario</button>
+    <div class="bg-white rounded-lg shadow px-3 py-2 mb-4 text-xs flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <span>Conectado como <strong id="usuario-nombre-actual"></strong> (<span id="usuario-rol-actual"></span>)</span>
+        <div class="flex items-center gap-3">
+          <button id="mostrar-cambiar-clave" class="text-primary font-bold">Cambiar mi clave</button>
+          <button id="cerrar-sesion" class="text-red-600 font-bold">Cambiar usuario</button>
+        </div>
+      </div>
+      <div id="cambiar-clave-box" class="hidden flex flex-col gap-1 border-t pt-2">
+        <input type="password" id="clave-actual-input" placeholder="Tu clave actual" class="w-full border rounded px-2 py-1">
+        <input type="password" id="clave-nueva-input" placeholder="Tu clave nueva" class="w-full border rounded px-2 py-1">
+        <div class="flex items-center gap-2 mt-1">
+          <button id="guardar-clave-nueva" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar clave</button>
+          <span id="clave-nueva-ok" class="hidden text-green-700">Guardado ✓</span>
+          <span id="clave-nueva-error" class="hidden text-red-600">La clave actual no es correcta.</span>
+        </div>
+      </div>
     </div>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4 flex flex-col gap-2">
@@ -253,6 +267,35 @@
   document.getElementById('cerrar-sesion').addEventListener('click', () => {
     localStorage.removeItem('delias_sesion');
     location.reload();
+  });
+
+  const cambiarClaveBox = document.getElementById('cambiar-clave-box');
+  document.getElementById('mostrar-cambiar-clave').addEventListener('click', () => {
+    cambiarClaveBox.classList.toggle('hidden');
+  });
+  document.getElementById('guardar-clave-nueva').addEventListener('click', async () => {
+    const claveActualInput = document.getElementById('clave-actual-input');
+    const claveNuevaInput = document.getElementById('clave-nueva-input');
+    const ok = document.getElementById('clave-nueva-ok');
+    const err = document.getElementById('clave-nueva-error');
+    ok.classList.add('hidden');
+    err.classList.add('hidden');
+    const claveActual = claveActualInput.value;
+    const claveNueva = claveNuevaInput.value.trim();
+    if (!claveActual || !claveNueva) return;
+    const { data: cambiado, error } = await sb.rpc('panel_cambiar_clave', {
+      p_slug: NEGOCIO_SLUG, p_clave_actual: claveActual, p_clave_nueva: claveNueva
+    });
+    if (error || !cambiado) {
+      err.classList.remove('hidden');
+      return;
+    }
+    sesion.clave = claveNueva;
+    localStorage.setItem('delias_sesion', JSON.stringify(sesion));
+    claveActualInput.value = '';
+    claveNuevaInput.value = '';
+    ok.classList.remove('hidden');
+    setTimeout(() => { ok.classList.add('hidden'); cambiarClaveBox.classList.add('hidden'); }, 1500);
   });
 
   function tienePermiso(permiso) {
