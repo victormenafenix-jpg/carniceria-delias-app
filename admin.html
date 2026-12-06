@@ -520,6 +520,13 @@
     if (!modoVozCheckbox.checked) return;
     hablarForzado(texto);
   }
+  // Convierte un monto en pesos a texto para que la voz diga "pesos" en vez de leer el símbolo "$"
+  // (algunas voces, aunque sean en español, leen "$" como "dólares").
+  function pesosHablado(monto) {
+    const entero = Math.floor(monto + 1e-9);
+    const centavos = Math.round((monto - entero) * 100);
+    return centavos > 0 ? `${entero} pesos con ${centavos} centavos` : `${entero} pesos`;
+  }
   let hablarPesoTimeout = null;
   function hablarPesoConPausa(texto) {
     clearTimeout(hablarPesoTimeout);
@@ -1388,7 +1395,7 @@
           const textoIgual = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó exactamente igual.';
           comparacionEl.textContent = textoIgual;
           comparacionEl.className = 'text-sm font-bold text-center text-gray-600';
-          hablar(textoIgual);
+          hablar('Tu pedido era de ' + pesosHablado(Number(pedido.total)) + ' y quedó exactamente igual.');
         } else {
           const masOMenos = diffPesos > 0 ? 'más' : 'menos';
           let texto = 'Tu pedido era de $' + Number(pedido.total).toFixed(2) + ' y quedó en $' + totalConEnvio.toFixed(2)
@@ -1398,7 +1405,12 @@
           }
           comparacionEl.textContent = texto;
           comparacionEl.className = 'text-sm font-bold text-center ' + (diffPesos > 0 ? 'text-red-600' : 'text-green-700');
-          hablar(texto);
+          let textoHablado = 'Tu pedido era de ' + pesosHablado(Number(pedido.total)) + ' y quedó en ' + pesosHablado(totalConEnvio)
+            + ' (' + pesosHablado(Math.abs(diffPesos)) + ' de ' + masOMenos + ', por ' + Math.abs(diffGramos) + ' gramos de ' + masOMenos + ').';
+          if (pedido.tolerancia_grs && Math.abs(diffGramos) > pedido.tolerancia_grs) {
+            textoHablado += ' Esto se pasa de los ' + pedido.tolerancia_grs + ' gramos que el cliente autorizó.';
+          }
+          hablar(textoHablado);
         }
 
         if (!allFilled) alert('Guardado. Nota: algunos productos quedaron sin peso real capturado.');
