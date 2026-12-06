@@ -207,6 +207,7 @@
       <p class="font-bold text-sm mb-2">Editar precios
         <span class="ayuda-btn" data-ayuda="Aquí puedes cambiar el precio de cualquier producto cuando quieras, sin pedírselo a nadie. El nuevo precio se usa desde ese momento en adelante. Los pedidos que ya se hicieron antes no cambian — se quedan con el precio con el que se pidieron. Debajo de cada producto puedes poner una 'Oferta de tienda' distinta para cada sucursal, cuando ahí cueste menos que el precio normal; deja la casilla vacía y dale Guardar oferta para quitarla.">?</span>
       </p>
+      <input type="text" id="precios-admin-buscar" class="w-full border rounded px-2 py-1.5 text-sm mb-2" placeholder="🔍 Buscar producto por nombre…">
       <div id="precios-admin-list" class="flex flex-col gap-2">
         <p class="text-xs text-gray-500">Cargando productos…</p>
       </div>
@@ -608,6 +609,11 @@
       });
     }
     renderPreciosAdmin();
+    const buscarPreciosInput = document.getElementById('precios-admin-buscar');
+    if (buscarPreciosInput && !buscarPreciosInput.dataset.wired) {
+      buscarPreciosInput.dataset.wired = '1';
+      buscarPreciosInput.addEventListener('input', renderPreciosAdmin);
+    }
 
     const selPedidoSucursal = document.getElementById('whatsapp-sucursal');
     if (selPedidoSucursal) {
@@ -717,7 +723,16 @@
       cont.innerHTML = '<p class="text-xs text-gray-500">Todavía no hay productos.</p>';
       return;
     }
-    cont.innerHTML = productosCatalogo.map(p => {
+    const buscarInput = document.getElementById('precios-admin-buscar');
+    const filtro = buscarInput ? buscarInput.value.trim().toLowerCase() : '';
+    const productosFiltrados = filtro
+      ? productosCatalogo.filter(p => p.nombre.toLowerCase().includes(filtro))
+      : productosCatalogo;
+    if (!productosFiltrados.length) {
+      cont.innerHTML = '<p class="text-xs text-gray-500">No se encontró ningún producto con ese nombre.</p>';
+      return;
+    }
+    cont.innerHTML = productosFiltrados.map(p => {
       const filasOferta = sucursalesNegocio.map(s => {
         const oferta = ofertasPorSucursal[s.id] ? ofertasPorSucursal[s.id][p.id] : null;
         return `
