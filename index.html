@@ -127,6 +127,16 @@
         </select>
         <span class="text-xs text-gray-500 block mt-1">El peso exacto a veces no se logra sin cortar una pieza a la mitad. Esto ayuda a la carnicería a darte un corte más parejo.</span>
       </label>
+      <label class="text-sm font-bold">¿Cómo vas a pagar?
+        <select id="forma-pago" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
+          <option value="Efectivo">Efectivo</option>
+          <option value="Transferencia">Transferencia</option>
+          <option value="Tarjeta">Tarjeta (con terminal)</option>
+        </select>
+      </label>
+      <label id="billete-pago-label" class="text-sm font-bold">¿Con qué billete vas a pagar? (para llevar tu cambio)
+        <input id="billete-pago" type="text" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm" placeholder="Ej. $500">
+      </label>
       <label class="text-sm font-bold">Notas del pedido (opcional)
         <textarea id="pedido-notas" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm" placeholder="Indicaciones especiales"></textarea>
       </label>
@@ -520,11 +530,24 @@
     el('checkout-modal').classList.add('hidden');
   });
 
+  function actualizarCampoBillete() {
+    const esEfectivo = el('forma-pago').value === 'Efectivo';
+    el('billete-pago-label').classList.toggle('hidden', !esEfectivo);
+  }
+  el('forma-pago').addEventListener('change', actualizarCampoBillete);
+  actualizarCampoBillete();
+
   el('submit-checkout').addEventListener('click', async () => {
     const nombre = el('cliente-nombre').value.trim();
     const telefono = el('cliente-telefono').value.trim();
     const direccion = el('cliente-direccion').value.trim();
+    const formaPago = el('forma-pago').value;
+    const billete = el('billete-pago').value.trim();
     let notas = el('pedido-notas').value.trim();
+    notas = (notas ? notas + '\n' : '') + 'Forma de pago: ' + formaPago;
+    if (formaPago === 'Efectivo' && billete) {
+      notas += ' (paga con billete de ' + billete + ', favor de llevar cambio)';
+    }
     const notasPollo = Object.entries(opcionesPollo)
       .filter(([id, set]) => set.size && cart[id])
       .map(([id, set]) => `${cart[id].producto.nombre}: ${Array.from(set).join(', ')}`);
@@ -602,7 +625,9 @@
       cart = {};
       cartPaquetes = {};
       opcionesPollo = {};
-      ['cliente-nombre', 'cliente-telefono', 'cliente-direccion', 'pedido-notas'].forEach(id => el(id).value = '');
+      ['cliente-nombre', 'cliente-telefono', 'cliente-direccion', 'pedido-notas', 'billete-pago'].forEach(id => el(id).value = '');
+      el('forma-pago').value = 'Efectivo';
+      actualizarCampoBillete();
       render();
     } catch (e) {
       console.error(e);
