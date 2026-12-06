@@ -41,6 +41,12 @@
       <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. No compartas este link ni la clave.</p>
     </header>
 
+    <div class="flex gap-2 mb-4">
+      <button id="tab-btn-pedidos" class="flex-1 rounded-md py-2 text-sm font-bold bg-primary text-white">Pedidos</button>
+      <button id="tab-btn-config" class="flex-1 rounded-md py-2 text-sm font-bold bg-gray-200 text-gray-700">Configuración</button>
+    </div>
+
+    <div id="tab-pedidos">
     <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="pedidos_completo">
       <p class="font-bold text-sm mb-2">Pegar pedido de WhatsApp
         <span class="ayuda-btn" data-ayuda="Si un cliente te manda su pedido por WhatsApp en vez de usar la app, pega aquí ese mensaje tal cual. El sistema lo va a leer e intentar armar el pedido (nombre, teléfono, productos, cantidades). Siempre revisa y corrige antes de guardar — nunca se guarda solo.">?</span>
@@ -77,6 +83,16 @@
       </div>
     </div>
 
+        <button id="aviso-pedidos-nuevos" class="hidden w-full bg-gold text-white rounded-md py-2 text-sm font-bold mb-3 animate-pulse" style="background:#C89D3C;">
+      🔔 Hay pedidos nuevos — toca para verlos
+    </button>
+
+    <div id="pedidos-list" class="flex flex-col gap-4">
+      <p class="text-gray-500">Cargando pedidos…</p>
+    </div>
+    </div>
+
+    <div id="tab-config" class="hidden">
     <div class="bg-white rounded-lg shadow px-3 py-2 mb-4 text-xs flex flex-col gap-2">
       <div class="flex items-center justify-between">
         <span>Conectado como <strong id="usuario-nombre-actual"></strong> (<span id="usuario-rol-actual"></span>)</span>
@@ -213,15 +229,6 @@
         <span id="nuevo-usuario-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
       </div>
     </div>
-
-
-
-        <button id="aviso-pedidos-nuevos" class="hidden w-full bg-gold text-white rounded-md py-2 text-sm font-bold mb-3 animate-pulse" style="background:#C89D3C;">
-      🔔 Hay pedidos nuevos — toca para verlos
-    </button>
-
-    <div id="pedidos-list" class="flex flex-col gap-4">
-      <p class="text-gray-500">Cargando pedidos…</p>
     </div>
   </div>
 
@@ -371,6 +378,26 @@
     });
   }
   aplicarVisibilidad();
+
+  const tabBtnPedidos = document.getElementById('tab-btn-pedidos');
+  const tabBtnConfig = document.getElementById('tab-btn-config');
+  const tabPedidos = document.getElementById('tab-pedidos');
+  const tabConfig = document.getElementById('tab-config');
+  function mostrarTab(tab) {
+    const esPedidos = tab === 'pedidos';
+    tabPedidos.classList.toggle('hidden', !esPedidos);
+    tabConfig.classList.toggle('hidden', esPedidos);
+    tabBtnPedidos.classList.toggle('bg-primary', esPedidos);
+    tabBtnPedidos.classList.toggle('text-white', esPedidos);
+    tabBtnPedidos.classList.toggle('bg-gray-200', !esPedidos);
+    tabBtnPedidos.classList.toggle('text-gray-700', !esPedidos);
+    tabBtnConfig.classList.toggle('bg-primary', !esPedidos);
+    tabBtnConfig.classList.toggle('text-white', !esPedidos);
+    tabBtnConfig.classList.toggle('bg-gray-200', esPedidos);
+    tabBtnConfig.classList.toggle('text-gray-700', esPedidos);
+  }
+  tabBtnPedidos.addEventListener('click', () => mostrarTab('pedidos'));
+  tabBtnConfig.addEventListener('click', () => mostrarTab('config'));
 
   const UNIDADES = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
     'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
