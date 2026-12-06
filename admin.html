@@ -38,6 +38,11 @@
       <p class="text-sm text-gray-200">Captura el peso real de cada producto por pedido. No compartas este link ni la clave.</p>
     </header>
 
+    <div class="flex items-center justify-between bg-white rounded-lg shadow px-3 py-2 mb-4 text-xs">
+      <span>Conectado como <strong id="usuario-nombre-actual"></strong> (<span id="usuario-rol-actual"></span>)</span>
+      <button id="cerrar-sesion" class="text-red-600 font-bold">Cambiar usuario</button>
+    </div>
+
     <div class="bg-white rounded-lg shadow p-3 mb-4 flex flex-col gap-2">
       <label class="text-sm font-bold flex items-center gap-2">
         <input type="checkbox" id="modo-gramos" checked class="w-4 h-4">
@@ -59,7 +64,7 @@
       <p class="text-xs text-gray-500">Elige la voz que más te guste de las que tiene tu computadora o celular, y dale "Probar" para escucharla.</p>
     </div>
 
-    <div class="bg-white rounded-lg shadow p-3 mb-4">
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="config_mensajes">
       <label class="text-sm font-bold block mb-1">Mensaje al final de la nota del cliente
         <span class="ayuda-btn" data-ayuda="Este mensaje aparece al final de la nota que ve el cliente, después del desglose de su pedido. Lo puedes cambiar cuando quieras y se usa en todas las notas a partir de ese momento. Si escribes {nombre}, ahí se pone el nombre del cliente.">?</span>
       </label>
@@ -76,7 +81,7 @@
       </ul>
     </div>
 
-    <div class="bg-white rounded-lg shadow p-3 mb-4">
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="config_mensajes">
       <label class="text-sm font-bold block mb-1">Liga para calificarnos en Google Maps
         <span class="ayuda-btn" data-ayuda="Pega aquí la liga que Google te da para que te dejen una reseña. Al cliente se le ofrece esta liga después de que contesta la encuesta de su pedido, pero solo si antes no la ha usado — así no se la mandamos en cada pedido.">?</span>
       </label>
@@ -88,7 +93,7 @@
       <p class="text-xs text-gray-500 mt-2">Esta liga se ofrece al cliente después de que responde la encuesta del pedido, solo si no la ha usado antes.</p>
     </div>
 
-    <div class="bg-white rounded-lg shadow p-3 mb-4">
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="config_horario">
       <p class="font-bold text-sm mb-2">Horario del negocio
         <span class="ayuda-btn" data-ayuda="Aquí pones a qué hora abres y cierras cada día. Si marcas 'Cerrado todo el día', la app le va a avisar al cliente que ese día no hay servicio. Esto solo le avisa al cliente si estás abierto o cerrado — no bloquea que te escriban.">?</span>
       </p>
@@ -99,7 +104,7 @@
       </div>
     </div>
 
-    <div class="bg-white rounded-lg shadow p-3 mb-4">
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="config_paquetes">
       <p class="font-bold text-sm mb-2">Paquetes / combos
         <span class="ayuda-btn" data-ayuda="Aquí armas promociones que juntan varios productos a un precio fijo, por ejemplo medio kilo de pulpa + costilla + espinazo por $200. El cliente los ve y los agrega al carrito como un solo precio, sin pesarse. Puedes crear varios y activar o desactivar cada uno cuando quieras.">?</span>
       </p>
@@ -116,12 +121,37 @@
       </div>
     </div>
 
-    <div class="bg-white rounded-lg shadow p-3 mb-4">
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="config_precios">
       <p class="font-bold text-sm mb-2">Editar precios
         <span class="ayuda-btn" data-ayuda="Aquí puedes cambiar el precio de cualquier producto cuando quieras, sin pedírselo a nadie. El nuevo precio se usa desde ese momento en adelante. Los pedidos que ya se hicieron antes no cambian — se quedan con el precio con el que se pidieron.">?</span>
       </p>
       <div id="precios-admin-list" class="flex flex-col gap-2">
         <p class="text-xs text-gray-500">Cargando productos…</p>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-3 mb-4" data-dueno="1">
+      <p class="font-bold text-sm mb-2">Usuarios y permisos
+        <span class="ayuda-btn" data-ayuda="Aquí das de alta a las personas que van a usar este panel (gerente, encargados, repartidores, etc.) y decides exactamente qué puede ver o cambiar cada quién: precios, paquetes, horario, mensajes, o solo los pedidos. También puedes decidir si una persona ve una sola sucursal o las dos. Solo tú, como dueño, puedes ver esta sección.">?</span>
+      </p>
+      <div id="usuarios-admin-list" class="flex flex-col gap-2 mb-3"></div>
+      <div class="border-t pt-3 flex flex-col gap-2">
+        <p class="text-xs font-bold text-gray-600">Nueva persona / nuevo cargo</p>
+        <input type="text" id="nuevo-usuario-nombre" class="w-full border rounded px-2 py-1 text-sm" placeholder="Nombre (ej. Doña María)">
+        <input type="text" id="nuevo-usuario-clave" class="w-full border rounded px-2 py-1 text-sm" placeholder="Clave para entrar al panel">
+        <select id="nuevo-usuario-sucursal" class="w-full border rounded px-2 py-1 text-sm">
+          <option value="">Ve las dos sucursales</option>
+        </select>
+        <div class="grid grid-cols-2 gap-1 text-xs">
+          <label class="flex items-center gap-1"><input type="checkbox" data-permiso-nuevo="config_precios" class="w-3.5 h-3.5"> Cambiar precios</label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-permiso-nuevo="config_paquetes" class="w-3.5 h-3.5"> Paquetes/combos</label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-permiso-nuevo="config_horario" class="w-3.5 h-3.5"> Horario del negocio</label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-permiso-nuevo="config_mensajes" class="w-3.5 h-3.5"> Mensajes y liga de Maps</label>
+          <label class="flex items-center gap-1 col-span-2"><input type="checkbox" data-permiso-nuevo="pedidos_completo" checked class="w-3.5 h-3.5"> Ver desglose de precios y capturar peso de los pedidos</label>
+          <label class="flex items-center gap-1 col-span-2"><input type="checkbox" id="nuevo-usuario-dueno" class="w-3.5 h-3.5"> Es dueño (ve y puede cambiar todo, incluyendo usuarios)</label>
+        </div>
+        <button id="nuevo-usuario-guardar" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar persona</button>
+        <span id="nuevo-usuario-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
       </div>
     </div>
 
@@ -143,39 +173,67 @@
 
 <script>
 (function () {
-  const CLAVE_PANEL = 'delias2026';
+  const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
+  const NEGOCIO_SLUG = 'carniceria-delias';
   const loginGate = document.getElementById('login-gate');
   const panelContent = document.getElementById('panel-content');
   const claveInput = document.getElementById('clave-input');
   const claveError = document.getElementById('clave-error');
+  const entrarBtn = document.getElementById('clave-entrar');
 
   function mostrarPanel() {
     loginGate.style.display = 'none';
     panelContent.style.display = '';
   }
 
-  if (localStorage.getItem('delias_admin_ok') === '1') {
+  function sesionActual() {
+    try { return JSON.parse(localStorage.getItem('delias_sesion') || 'null'); }
+    catch (e) { return null; }
+  }
+
+  if (sesionActual()) {
     mostrarPanel();
   } else {
-    document.getElementById('clave-entrar').addEventListener('click', intentarEntrar);
+    entrarBtn.addEventListener('click', intentarEntrar);
     claveInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') intentarEntrar(); });
     claveInput.focus();
   }
 
-  function intentarEntrar() {
-    if (claveInput.value === CLAVE_PANEL) {
-      localStorage.setItem('delias_admin_ok', '1');
-      location.reload();
-    } else {
+  async function intentarEntrar() {
+    const clave = claveInput.value;
+    if (!clave) return;
+    entrarBtn.disabled = true;
+    claveError.classList.add('hidden');
+    try {
+      const sbLogin = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      const { data, error } = await sbLogin.rpc('panel_login', {
+        p_slug: NEGOCIO_SLUG, p_clave: clave
+      });
+      const usuario = (data && data[0]) || null;
+      if (!error && usuario) {
+        localStorage.setItem('delias_sesion', JSON.stringify({
+          id: usuario.id, nombre: usuario.nombre, esDueno: usuario.es_dueno,
+          permisos: usuario.permisos || {}, sucursalId: usuario.sucursal_id || null,
+          clave: clave
+        }));
+        location.reload();
+        return;
+      }
+      claveError.classList.remove('hidden');
+    } catch (e) {
       claveError.classList.remove('hidden');
     }
+    entrarBtn.disabled = false;
   }
 })();
 </script>
 
 <script>
 (function () {
-  if (localStorage.getItem('delias_admin_ok') !== '1') return;
+  let sesion = null;
+  try { sesion = JSON.parse(localStorage.getItem('delias_sesion') || 'null'); } catch (e) { sesion = null; }
+  if (!sesion) return;
   const SUPABASE_URL = 'https://jcpdqdbapxytfkxothll.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_IVHjWkKa_ZN1mp-ecbseZw_y_TLGXNI';
   const NEGOCIO_SLUG = 'carniceria-delias';
@@ -187,6 +245,30 @@
   let productosCatalogo = [];
   let paquetesAdmin = [];
   let nuevoPaqueteItems = [];
+  let sucursalesNegocio = [];
+  let usuariosAdmin = [];
+
+  document.getElementById('usuario-nombre-actual').textContent = sesion.nombre || '';
+  document.getElementById('usuario-rol-actual').textContent = sesion.esDueno ? 'dueño' : 'autorizado';
+  document.getElementById('cerrar-sesion').addEventListener('click', () => {
+    localStorage.removeItem('delias_sesion');
+    location.reload();
+  });
+
+  function tienePermiso(permiso) {
+    if (sesion.esDueno) return true;
+    return !!(sesion.permisos && sesion.permisos[permiso]);
+  }
+
+  function aplicarVisibilidad(raiz) {
+    (raiz || document).querySelectorAll('[data-permiso]').forEach(el => {
+      el.style.display = tienePermiso(el.dataset.permiso) ? '' : 'none';
+    });
+    (raiz || document).querySelectorAll('[data-dueno]').forEach(el => {
+      el.style.display = sesion.esDueno ? '' : 'none';
+    });
+  }
+  aplicarVisibilidad();
 
   const UNIDADES = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez',
     'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
@@ -339,6 +421,85 @@
     const { data: prods } = await sb.from('productos').select('id, nombre, unidad, precio, precio_actualizado_en').eq('negocio_id', negocioId).eq('activo', true).order('nombre');
     productosCatalogo = prods || [];
     renderPreciosAdmin();
+
+    if (sesion.esDueno) {
+      const { data: sucs } = await sb.from('sucursales').select('id, nombre').eq('negocio_id', negocioId).eq('activo', true);
+      sucursalesNegocio = sucs || [];
+      const sel = document.getElementById('nuevo-usuario-sucursal');
+      sel.innerHTML = '<option value="">Ve las dos sucursales</option>' +
+        sucursalesNegocio.map(s => `<option value="${s.id}">Solo ${s.nombre}</option>`).join('');
+      await cargarUsuarios();
+    }
+  }
+
+  async function cargarUsuarios() {
+    const { data } = await sb.rpc('panel_listar_usuarios', { p_slug: NEGOCIO_SLUG, p_clave_dueno: sesion.clave });
+    usuariosAdmin = data || [];
+    renderUsuariosAdmin();
+  }
+
+  const ETIQUETAS_PERMISO = {
+    config_precios: 'Precios', config_paquetes: 'Paquetes', config_horario: 'Horario',
+    config_mensajes: 'Mensajes', pedidos_completo: 'Pedidos completo'
+  };
+
+  function renderUsuariosAdmin() {
+    const cont = document.getElementById('usuarios-admin-list');
+    if (!usuariosAdmin.length) {
+      cont.innerHTML = '<p class="text-xs text-gray-500">Todavía no has dado de alta a nadie más.</p>';
+      return;
+    }
+    cont.innerHTML = usuariosAdmin.map(u => {
+      const suc = sucursalesNegocio.find(s => s.id === u.sucursal_id);
+      const permisosTexto = u.es_dueno
+        ? 'Dueño — ve y cambia todo'
+        : (Object.keys(ETIQUETAS_PERMISO).filter(k => u.permisos && u.permisos[k]).map(k => ETIQUETAS_PERMISO[k]).join(', ') || 'Solo pedidos básicos');
+      return `
+      <div class="flex items-center justify-between gap-2 border rounded px-2 py-1.5 text-xs">
+        <div>
+          <p class="font-bold">${u.nombre} ${u.activo ? '' : '(inactivo)'}</p>
+          <p class="text-gray-500">${permisosTexto}${suc ? ' · Solo ' + suc.nombre : ''}</p>
+        </div>
+        <button data-toggle-usuario="${u.id}" data-activo="${u.activo}" class="shrink-0 border rounded px-2 py-1 font-bold">${u.activo ? 'Desactivar' : 'Activar'}</button>
+      </div>`;
+    }).join('');
+    cont.querySelectorAll('[data-toggle-usuario]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.toggleUsuario;
+        const activo = btn.dataset.activo === 'true';
+        await sb.rpc('panel_toggle_usuario', { p_slug: NEGOCIO_SLUG, p_clave_dueno: sesion.clave, p_usuario_id: id, p_activo: !activo });
+        cargarUsuarios();
+      });
+    });
+  }
+
+  const nuevoUsuarioGuardarBtn = document.getElementById('nuevo-usuario-guardar');
+  if (nuevoUsuarioGuardarBtn) {
+    nuevoUsuarioGuardarBtn.addEventListener('click', async () => {
+      const nombre = document.getElementById('nuevo-usuario-nombre').value.trim();
+      const clave = document.getElementById('nuevo-usuario-clave').value.trim();
+      const sucursalId = document.getElementById('nuevo-usuario-sucursal').value || null;
+      const esDueno = document.getElementById('nuevo-usuario-dueno').checked;
+      if (!nombre || !clave) { alert('Falta el nombre o la clave de la nueva persona.'); return; }
+      const permisos = {};
+      document.querySelectorAll('[data-permiso-nuevo]').forEach(chk => {
+        permisos[chk.dataset.permisoNuevo] = chk.checked;
+      });
+      const { data: creado, error } = await sb.rpc('panel_crear_usuario', {
+        p_slug: NEGOCIO_SLUG, p_clave_dueno: sesion.clave, p_nombre: nombre, p_clave_nueva: clave,
+        p_sucursal_id: sucursalId, p_es_dueno: esDueno, p_permisos: permisos
+      });
+      if (error || !creado) { alert('Error al guardar: ' + (error ? error.message : 'no autorizado')); return; }
+      document.getElementById('nuevo-usuario-nombre').value = '';
+      document.getElementById('nuevo-usuario-clave').value = '';
+      document.getElementById('nuevo-usuario-sucursal').value = '';
+      document.getElementById('nuevo-usuario-dueno').checked = false;
+      document.querySelectorAll('[data-permiso-nuevo]').forEach(chk => { chk.checked = chk.dataset.permisoNuevo === 'pedidos_completo'; });
+      const ok = document.getElementById('nuevo-usuario-ok');
+      ok.classList.remove('hidden');
+      setTimeout(() => ok.classList.add('hidden'), 2000);
+      cargarUsuarios();
+    });
   }
 
   function renderPreciosAdmin() {
@@ -608,11 +769,13 @@
   setInterval(checarPedidosNuevos, 20000);
 
   async function load() {
-    const { data: pedidos, error } = await sb
+    let consulta = sb
       .from('pedidos')
       .select('*, clientes(nombre, telefono), direcciones(direccion)')
       .order('creado_en', { ascending: false })
       .limit(20);
+    if (sesion.sucursalId) consulta = consulta.eq('sucursal_id', sesion.sucursalId);
+    const { data: pedidos, error } = await consulta;
 
     if (error) {
       listEl.innerHTML = '<p class="text-red-600">Error al cargar pedidos: ' + error.message + '</p>';
@@ -647,7 +810,6 @@
           </div>
         </div>
         <div class="flex items-center flex-wrap gap-1" data-estatus-row></div>
-        <div class="flex flex-col gap-2" data-items></div>
         <div class="grid grid-cols-2 gap-2">
           <label class="text-xs text-gray-600">Atendido por
             <span class="ayuda-btn" data-ayuda="Escribe el nombre de quién preparó y pesó este pedido. Sirve para que, si hay una queja, se pueda ver quién lo atendió. No afecta el precio ni el pedido, es solo para llevar el registro.">?</span>
@@ -663,12 +825,16 @@
           <span class="text-sm">Total real: <strong data-total-real>${pedido.total_real ? '$' + Number(pedido.total_real).toFixed(2) : '—'}</strong></span>
         </div>
         <div data-comparacion class="text-sm font-bold text-center"></div>
-        <button data-save class="w-full bg-primary text-white rounded-md py-2 text-sm font-bold">Guardar peso real</button>
-        <p class="text-xs text-gray-500 text-center -mt-1">Guarda el peso que escribiste para cada producto y actualiza el total real del pedido. <span class="ayuda-btn" data-ayuda="Al dar clic aquí se guarda en el sistema el peso que escribiste de cada producto y se calcula el total real del pedido (lo que de verdad va a pagar el cliente). Si falta pesar algún producto, te avisa pero igual guarda lo que sí tengas.">?</span></p>
-        <div data-nota class="bg-gray-50 border rounded-md p-3 text-sm"></div>
-        <button data-copiar-liga class="w-full border border-primary text-primary rounded-md py-1.5 text-xs font-bold">Copiar link de calificación (para WhatsApp)</button>
-        <span data-liga-copiada class="hidden text-xs text-green-700 text-center">Link copiado ✓</span>
+        <div data-permiso="pedidos_completo" class="flex flex-col gap-3">
+          <div class="flex flex-col gap-2" data-items></div>
+          <button data-save class="w-full bg-primary text-white rounded-md py-2 text-sm font-bold">Guardar peso real</button>
+          <p class="text-xs text-gray-500 text-center -mt-1">Guarda el peso que escribiste para cada producto y actualiza el total real del pedido. <span class="ayuda-btn" data-ayuda="Al dar clic aquí se guarda en el sistema el peso que escribiste de cada producto y se calcula el total real del pedido (lo que de verdad va a pagar el cliente). Si falta pesar algún producto, te avisa pero igual guarda lo que sí tengas.">?</span></p>
+          <div data-nota class="bg-gray-50 border rounded-md p-3 text-sm"></div>
+          <button data-copiar-liga class="w-full border border-primary text-primary rounded-md py-1.5 text-xs font-bold">Copiar link de calificación (para WhatsApp)</button>
+          <span data-liga-copiada class="hidden text-xs text-green-700 text-center">Link copiado ✓</span>
+        </div>
       `;
+      aplicarVisibilidad(card);
 
       function renderEstatus() {
         const row = card.querySelector('[data-estatus-row]');
