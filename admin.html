@@ -1280,7 +1280,11 @@
           btn.addEventListener('click', async () => {
             const nuevoEstatus = btn.dataset.estatusBtn;
             if (nuevoEstatus === pedido.estatus) return;
-            await sb.from('pedidos').update({ estatus: nuevoEstatus }).eq('id', pedido.id);
+            const { error } = await sb.from('pedidos').update({ estatus: nuevoEstatus }).eq('id', pedido.id);
+            if (error) {
+              alert('No se pudo guardar el nuevo estatus: ' + error.message);
+              return;
+            }
             pedido.estatus = nuevoEstatus;
             renderEstatus();
             hablar(nuevoEstatus);
