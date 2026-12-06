@@ -205,7 +205,7 @@
 
     <div class="bg-white rounded-lg shadow p-3 mb-4" data-permiso="config_precios">
       <p class="font-bold text-sm mb-2">Editar precios
-        <span class="ayuda-btn" data-ayuda="Aquí puedes cambiar el precio de cualquier producto cuando quieras, sin pedírselo a nadie. El nuevo precio se usa desde ese momento en adelante. Los pedidos que ya se hicieron antes no cambian — se quedan con el precio con el que se pidieron.">?</span>
+        <span class="ayuda-btn" data-ayuda="Aquí puedes cambiar el precio de cualquier producto cuando quieras, sin pedírselo a nadie. El nuevo precio se usa desde ese momento en adelante. Los pedidos que ya se hicieron antes no cambian — se quedan con el precio con el que se pidieron. Debajo de cada producto puedes poner una 'Oferta de tienda' distinta para cada sucursal, cuando ahí cueste menos que el precio normal; deja la casilla vacía y dale Guardar oferta para quitarla.">?</span>
       </p>
       <div id="precios-admin-list" class="flex flex-col gap-2">
         <p class="text-xs text-gray-500">Cargando productos…</p>
@@ -326,6 +326,14 @@
   let paquetesAdmin = [];
   let nuevoPaqueteItems = [];
   let sucursalesNegocio = [];
+  let ofertasPorSucursal = {}; // { [sucursalId]: { [productoId]: { precio, etiqueta, filaId } } }
+
+  function precioEfectivo(productoId, sucursalId) {
+    const prod = productosCatalogo.find(p => p.id === productoId);
+    const base = prod ? Number(prod.precio) : 0;
+    const oferta = sucursalId && ofertasPorSucursal[sucursalId] ? ofertasPorSucursal[sucursalId][productoId] : null;
+    return oferta && oferta.precio != null ? Number(oferta.precio) : base;
+  }
   let usuariosAdmin = [];
 
   document.getElementById('usuario-nombre-actual').textContent = sesion.nombre || '';
@@ -585,6 +593,22 @@
 
     const { data: sucs } = await sb.from('sucursales').select('id, nombre').eq('negocio_id', negocioId).eq('activo', true);
     sucursalesNegocio = sucs || [];
+
+    ofertasPorSucursal = {};
+    if (productosCatalogo.length) {
+      const { data: psRows } = await sb.from('producto_sucursal')
+        .select('id, producto_id, sucursal_id, precio_oferta, etiqueta_oferta')
+        .in('producto_id', productosCatalogo.map(p => p.id));
+      (psRows || []).forEach(row => {
+        if (row.precio_oferta == null) return;
+        if (!ofertasPorSucursal[row.sucursal_id]) ofertasPorSucursal[row.sucursal_id] = {};
+        ofertasPorSucursal[row.sucursal_id][row.producto_id] = {
+          precio: row.precio_oferta, etiqueta: row.etiqueta_oferta || 'Oferta de tienda', filaId: row.id
+        };
+      });
+    }
+    renderPreciosAdmin();
+
     const selPedidoSucursal = document.getElementById('whatsapp-sucursal');
     if (selPedidoSucursal) {
       selPedidoSucursal.innerHTML = sucursalesNegocio.map(s => `<option value="${s.id}">${s.nombre}</option>`).join('');
@@ -693,15 +717,31 @@
       cont.innerHTML = '<p class="text-xs text-gray-500">Todavía no hay productos.</p>';
       return;
     }
-    cont.innerHTML = productosCatalogo.map(p => `
-      <div class="flex items-center gap-2 border rounded px-2 py-1.5 text-xs" data-precio-fila="${p.id}">
-        <span class="flex-1">${p.nombre} <span class="text-gray-400">(${p.unidad || ''})</span></span>
-        <span>$</span>
-        <input type="number" step="0.01" data-precio-input value="${p.precio != null ? Number(p.precio).toFixed(2) : ''}" class="w-20 border rounded px-1 py-1">
-        <button data-precio-guardar class="shrink-0 border border-primary text-primary rounded px-2 py-1 font-bold">Guardar</button>
-        <span data-precio-ok class="hidden text-green-700 font-bold">✓</span>
+    cont.innerHTML = productosCatalogo.map(p => {
+      const filasOferta = sucursalesNegocio.map(s => {
+        const oferta = ofertasPorSucursal[s.id] ? ofertasPorSucursal[s.id][p.id] : null;
+        return `
+        <div class="flex items-center gap-2 pl-4 text-[11px] text-gray-600" data-oferta-fila="${p.id}:${s.id}">
+          <span class="w-24 shrink-0">🏷️ Oferta en ${s.nombre}</span>
+          <span>$</span>
+          <input type="number" step="0.01" data-oferta-input placeholder="(precio normal)" value="${oferta ? Number(oferta.precio).toFixed(2) : ''}" class="w-20 border rounded px-1 py-1">
+          <button data-oferta-guardar class="shrink-0 border border-gold text-[#8a6d1a] rounded px-2 py-1 font-bold">Guardar oferta</button>
+          <span data-oferta-ok class="hidden text-green-700 font-bold">✓</span>
+        </div>`;
+      }).join('');
+      return `
+      <div class="border rounded px-2 py-1.5">
+        <div class="flex items-center gap-2 text-xs" data-precio-fila="${p.id}">
+          <span class="flex-1">${p.nombre} <span class="text-gray-400">(${p.unidad || ''})</span></span>
+          <span>$</span>
+          <input type="number" step="0.01" data-precio-input value="${p.precio != null ? Number(p.precio).toFixed(2) : ''}" class="w-20 border rounded px-1 py-1">
+          <button data-precio-guardar class="shrink-0 border border-primary text-primary rounded px-2 py-1 font-bold">Guardar</button>
+          <span data-precio-ok class="hidden text-green-700 font-bold">✓</span>
+        </div>
+        <div class="mt-1 space-y-1">${filasOferta}</div>
       </div>
-    `).join('');
+    `;
+    }).join('');
     cont.querySelectorAll('[data-precio-fila]').forEach(fila => {
       const id = fila.dataset.precioFila;
       fila.querySelector('[data-precio-guardar]').addEventListener('click', async () => {
@@ -717,6 +757,40 @@
         ok.classList.remove('hidden');
         setTimeout(() => ok.classList.add('hidden'), 2000);
         hablar('Precio guardado');
+      });
+    });
+    cont.querySelectorAll('[data-oferta-fila]').forEach(fila => {
+      const [productoId, sucursalId] = fila.dataset.ofertaFila.split(':');
+      fila.querySelector('[data-oferta-guardar]').addEventListener('click', async () => {
+        const input = fila.querySelector('[data-oferta-input]');
+        const texto = input.value.trim();
+        const nuevaOferta = texto === '' ? null : parseFloat(texto);
+        if (texto !== '' && (!nuevaOferta || nuevaOferta <= 0)) { alert('Escribe un precio válido, o deja la casilla vacía para quitar la oferta.'); return; }
+        const existente = ofertasPorSucursal[sucursalId] ? ofertasPorSucursal[sucursalId][productoId] : null;
+        let error;
+        if (existente) {
+          ({ error } = await sb.from('producto_sucursal')
+            .update({ precio_oferta: nuevaOferta, etiqueta_oferta: nuevaOferta != null ? 'Oferta de tienda' : null })
+            .eq('id', existente.filaId));
+        } else if (nuevaOferta != null) {
+          const { data: creada, error: errIns } = await sb.from('producto_sucursal')
+            .insert({ producto_id: productoId, sucursal_id: sucursalId, estado: 'disponible', precio_oferta: nuevaOferta, etiqueta_oferta: 'Oferta de tienda' })
+            .select().single();
+          error = errIns;
+          if (!error && creada) {
+            if (!ofertasPorSucursal[sucursalId]) ofertasPorSucursal[sucursalId] = {};
+            ofertasPorSucursal[sucursalId][productoId] = { precio: nuevaOferta, etiqueta: 'Oferta de tienda', filaId: creada.id };
+          }
+        }
+        if (error) { alert('Error al guardar la oferta: ' + error.message); return; }
+        if (existente) {
+          if (nuevaOferta == null) { delete ofertasPorSucursal[sucursalId][productoId]; }
+          else { existente.precio = nuevaOferta; }
+        }
+        const ok = fila.querySelector('[data-oferta-ok]');
+        ok.classList.remove('hidden');
+        setTimeout(() => ok.classList.add('hidden'), 2000);
+        hablar(nuevaOferta != null ? 'Oferta guardada' : 'Oferta quitada');
       });
     });
   }
@@ -1052,9 +1126,8 @@
       }
 
       const items = whatsappDraftProductos.map(item => {
-        const prod = productosCatalogo.find(p => p.id === item.productoId);
         const cantidad = parseFloat(item.cantidad) || 0;
-        const precio = Number(prod.precio);
+        const precio = precioEfectivo(item.productoId, sucursalId);
         return { producto_id: item.productoId, cantidad, precio_unitario: precio, subtotal: cantidad * precio };
       });
       const subtotal = items.reduce((sum, it) => sum + it.subtotal, 0);

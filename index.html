@@ -163,6 +163,7 @@
   let categorias = [];
   let productos = [];
   let disponibilidad = {}; // producto_id -> estado for active sucursal
+  let ofertas = {}; // producto_id -> { precio, etiqueta } para la sucursal activa, cuando hay oferta
   let activeCategoryId = 'todos';
   let cart = {}; // producto_id -> { qty, producto }
   let paquetes = [];
@@ -307,9 +308,21 @@
 
   async function loadDisponibilidad() {
     disponibilidad = {};
+    ofertas = {};
     if (!sucursalActivaId) return;
     const { data } = await sb.from('producto_sucursal').select('*').eq('sucursal_id', sucursalActivaId);
-    (data || []).forEach(row => { disponibilidad[row.producto_id] = row.estado; });
+    (data || []).forEach(row => {
+      disponibilidad[row.producto_id] = row.estado;
+      if (row.precio_oferta != null) {
+        ofertas[row.producto_id] = { precio: Number(row.precio_oferta), etiqueta: row.etiqueta_oferta || 'Oferta de tienda' };
+      }
+    });
+  }
+
+  // Precio que realmente se cobra en la sucursal activa: el de oferta si hay una, si no el normal.
+  function precioEfectivo(p) {
+    const oferta = ofertas[p.id];
+    return oferta ? oferta.precio : Number(p.precio);
   }
 
   function renderCategoryTabs() {
@@ -346,15 +359,22 @@
     opts = opts || {};
     const inCart = cart[p.id];
     const qty = inCart ? inCart.qty : 0;
-    const subtotal = qty * parseFloat(p.precio);
+    const precio = precioEfectivo(p);
+    const subtotal = qty * precio;
     const agotado = estaAgotado(p);
     const parecidos = agotado ? productosParecidos(p, 3) : [];
+    const oferta = ofertas[p.id];
     return `
     <article class="bg-white border border-gray-200 rounded-md p-4 flex flex-col gap-3">
       <header class="flex items-start justify-between gap-3">
         <div class="flex flex-col gap-1 min-w-0">
           <h3 class="font-bold text-sm">${p.nombre}</h3>
-          <p class="text-xs text-gray-500">$${p.precio}/${p.unidad}</p>
+          ${oferta ? `
+            <p class="text-xs"><span class="bg-gold-container text-on-gold-container font-bold px-1.5 py-0.5 rounded">🏷️ ${oferta.etiqueta}</span></p>
+            <p class="text-xs"><span class="line-through text-gray-400">$${Number(p.precio).toFixed(2)}</span> <span class="text-primary font-bold">$${precio.toFixed(2)}/${p.unidad}</span></p>
+          ` : `
+            <p class="text-xs text-gray-500">$${p.precio}/${p.unidad}</p>
+          `}
         </div>
         <span class="font-bold text-primary tabular-nums shrink-0">${qty > 0 ? money(subtotal) : ''}</span>
       </header>
@@ -473,7 +493,7 @@
     const itemCount = Object.keys(cart).length;
     el('item-count-label').textContent = itemCount ? `${itemCount} producto${itemCount === 1 ? '' : 's'}` : '';
 
-    const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * parseFloat(item.producto.precio), 0)
+    const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * precioEfectivo(item.producto), 0)
       + Object.values(cartPaquetes).reduce((sum, item) => sum + item.qty * parseFloat(item.paquete.precio), 0);
     const envio = productsTotal > 0 ? 35 : 0;
     el('summary-products').textContent = money(productsTotal);
@@ -541,7 +561,7 @@
       }).select().single();
       if (dErr) throw dErr;
 
-      const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * parseFloat(item.producto.precio), 0)
+      const productsTotal = Object.values(cart).reduce((sum, item) => sum + item.qty * precioEfectivo(item.producto), 0)
         + Object.values(cartPaquetes).reduce((sum, item) => sum + item.qty * parseFloat(item.paquete.precio), 0);
       const envio = 35;
       const toleranciaGrs = parseInt(el('tolerancia-grs').value, 10);
@@ -562,8 +582,8 @@
         pedido_id: pedido.id,
         producto_id: item.producto.id,
         cantidad: item.qty,
-        precio_unitario: item.producto.precio,
-        subtotal: item.qty * parseFloat(item.producto.precio)
+        precio_unitario: precioEfectivo(item.producto),
+        subtotal: item.qty * precioEfectivo(item.producto)
       }));
       const itemsPaquetes = Object.values(cartPaquetes).map(item => ({
         pedido_id: pedido.id,
