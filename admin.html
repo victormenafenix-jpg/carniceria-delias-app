@@ -529,7 +529,6 @@
       selPedidoSucursal.innerHTML = sucursalesNegocio.map(s => `<option value="${s.id}">${s.nombre}</option>`).join('');
       if (sesion.sucursalId) {
         selPedidoSucursal.value = sesion.sucursalId;
-        selPedidoSucursal.disabled = true;
       }
     }
 
