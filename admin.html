@@ -231,8 +231,15 @@
     if (!('speechSynthesis' in window)) return;
     const todas = window.speechSynthesis.getVoices();
     if (!todas.length) return;
-    vocesEspanol = todas.filter(v => v.lang && v.lang.toLowerCase().startsWith('es'));
-    if (!vocesEspanol.length) vocesEspanol = todas; // si no hay español, muestra todas
+    const esPaulina = (v) => v.name.toLowerCase().includes('paulina');
+    const esGoogleUS = (v) => v.lang && v.lang.toLowerCase() === 'es-us' && v.name.toLowerCase().includes('google');
+    const favoritas = todas.filter(v => esPaulina(v) || esGoogleUS(v));
+    if (favoritas.length) {
+      vocesEspanol = favoritas;
+    } else {
+      vocesEspanol = todas.filter(v => v.lang && v.lang.toLowerCase().startsWith('es'));
+      if (!vocesEspanol.length) vocesEspanol = todas; // si no hay español, muestra todas
+    }
 
     const guardada = localStorage.getItem('delias_voz_nombre');
     vozSelect.innerHTML = vocesEspanol.map(v => `<option value="${v.name}">${v.name} (${v.lang})</option>`).join('');
