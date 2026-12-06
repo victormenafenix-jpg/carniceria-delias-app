@@ -56,6 +56,9 @@
     <!-- Main -->
     <main id="main-content" class="flex-1 px-4 py-5 flex flex-col gap-4 pb-32">
 
+      <!-- Horario -->
+      <div id="horario-banner" class="hidden rounded-md px-3 py-2 text-xs font-bold text-center"></div>
+
       <!-- Search -->
       <div class="relative">
         <span class="material-symbols-outlined text-[20px] text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2">search</span>
@@ -175,6 +178,47 @@
 
   function money(n) { return '$' + Math.round(n); }
 
+  const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+  function horaATexto(hhmm) {
+    const [h, m] = hhmm.split(':').map(Number);
+    const ampm = h < 12 ? 'a.m.' : 'p.m.';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+  }
+
+  function renderHorarioBanner() {
+    const banner = el('horario-banner');
+    const horario = negocio && negocio.horario_semana;
+    if (!horario) { banner.classList.add('hidden'); return; }
+
+    const ahora = new Date();
+    const diaHoy = DIAS_SEMANA[ahora.getDay()];
+    const hoyConfig = horario[diaHoy];
+
+    if (!hoyConfig || hoyConfig.cerrado || !hoyConfig.abre || !hoyConfig.cierra) {
+      banner.textContent = `Hoy (${diaHoy}) estamos cerrados.`;
+      banner.className = 'rounded-md px-3 py-2 text-xs font-bold text-center bg-red-100 text-red-700';
+      banner.classList.remove('hidden');
+      return;
+    }
+
+    const horaActual = ahora.getHours() * 60 + ahora.getMinutes();
+    const [hA, mA] = hoyConfig.abre.split(':').map(Number);
+    const [hC, mC] = hoyConfig.cierra.split(':').map(Number);
+    const minAbre = hA * 60 + mA;
+    const minCierra = hC * 60 + mC;
+
+    if (horaActual >= minAbre && horaActual < minCierra) {
+      banner.textContent = `Abierto ahora — cerramos a las ${horaATexto(hoyConfig.cierra)}.`;
+      banner.className = 'rounded-md px-3 py-2 text-xs font-bold text-center bg-green-100 text-green-700';
+    } else {
+      banner.textContent = `Cerrado ahora — abrimos ${horaActual < minAbre ? 'hoy' : ''} a las ${horaATexto(hoyConfig.abre)}.`;
+      banner.className = 'rounded-md px-3 py-2 text-xs font-bold text-center bg-red-100 text-red-700';
+    }
+    banner.classList.remove('hidden');
+  }
+
   async function init() {
     const { data: negocios, error: negErr } = await sb.from('negocios').select('*').eq('slug', NEGOCIO_SLUG).limit(1);
     if (negErr || !negocios || !negocios.length) {
@@ -184,6 +228,7 @@
     }
     negocio = negocios[0];
     el('negocio-nombre').textContent = negocio.nombre;
+    renderHorarioBanner();
 
     const { data: sucs } = await sb.from('sucursales').select('*').eq('negocio_id', negocio.id).eq('activo', true);
     sucursales = sucs || [];

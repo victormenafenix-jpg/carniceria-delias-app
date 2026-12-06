@@ -89,6 +89,17 @@
     </div>
 
     <div class="bg-white rounded-lg shadow p-3 mb-4">
+      <p class="font-bold text-sm mb-2">Horario del negocio
+        <span class="ayuda-btn" data-ayuda="Aquí pones a qué hora abres y cierras cada día. Si marcas 'Cerrado todo el día', la app le va a avisar al cliente que ese día no hay servicio. Esto solo le avisa al cliente si estás abierto o cerrado — no bloquea que te escriban.">?</span>
+      </p>
+      <div id="horario-admin-list" class="flex flex-col gap-2"></div>
+      <div class="flex items-center gap-2 mt-2">
+        <button id="guardar-horario" class="bg-primary text-white rounded-md px-3 py-1.5 text-xs font-bold">Guardar horario</button>
+        <span id="horario-guardado-ok" class="text-xs text-green-700 hidden">Guardado ✓</span>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-3 mb-4">
       <p class="font-bold text-sm mb-2">Paquetes / combos
         <span class="ayuda-btn" data-ayuda="Aquí armas promociones que juntan varios productos a un precio fijo, por ejemplo medio kilo de pulpa + costilla + espinazo por $200. El cliente los ve y los agrega al carrito como un solo precio, sin pesarse. Puedes crear varios y activar o desactivar cada uno cuando quieras.">?</span>
       </p>
@@ -300,19 +311,69 @@
 
   const ligaMapsInput = document.getElementById('liga-maps');
 
+  const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const DIAS_SEMANA_LABEL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  let horarioActual = {};
+
   async function cargarNegocio() {
-    const { data, error } = await sb.from('negocios').select('id, mensaje_nota, liga_resena_google').eq('slug', NEGOCIO_SLUG).single();
+    const { data, error } = await sb.from('negocios').select('id, mensaje_nota, liga_resena_google, horario_semana').eq('slug', NEGOCIO_SLUG).single();
     if (!error && data) {
       negocioId = data.id;
       mensajeNotaActual = data.mensaje_nota || mensajeNotaActual;
       ligaMapsActual = data.liga_resena_google || '';
+      horarioActual = data.horario_semana || {};
     }
     mensajeTextarea.value = mensajeNotaActual;
     ligaMapsInput.value = ligaMapsActual;
+    renderHorarioAdmin();
 
     const { data: prods } = await sb.from('productos').select('id, nombre, unidad').eq('negocio_id', negocioId).eq('activo', true);
     productosCatalogo = prods || [];
   }
+
+  function renderHorarioAdmin() {
+    const cont = document.getElementById('horario-admin-list');
+    cont.innerHTML = DIAS_SEMANA.map((dia, idx) => {
+      const cfg = horarioActual[dia] || {};
+      return `
+      <div class="flex items-center gap-2 text-xs" data-horario-dia="${dia}">
+        <span class="w-20 shrink-0 font-bold">${DIAS_SEMANA_LABEL[idx]}</span>
+        <input type="time" data-horario-abre value="${cfg.abre || '09:00'}" class="border rounded px-1 py-1 flex-1" ${cfg.cerrado ? 'disabled' : ''}>
+        <span>a</span>
+        <input type="time" data-horario-cierra value="${cfg.cierra || '19:00'}" class="border rounded px-1 py-1 flex-1" ${cfg.cerrado ? 'disabled' : ''}>
+        <label class="flex items-center gap-1 shrink-0">
+          <input type="checkbox" data-horario-cerrado ${cfg.cerrado ? 'checked' : ''} class="w-3.5 h-3.5">
+          Cerrado
+        </label>
+      </div>`;
+    }).join('');
+    cont.querySelectorAll('[data-horario-cerrado]').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const fila = chk.closest('[data-horario-dia]');
+        fila.querySelector('[data-horario-abre]').disabled = chk.checked;
+        fila.querySelector('[data-horario-cierra]').disabled = chk.checked;
+      });
+    });
+  }
+
+  document.getElementById('guardar-horario').addEventListener('click', async () => {
+    const nuevo = {};
+    document.querySelectorAll('[data-horario-dia]').forEach(fila => {
+      const dia = fila.dataset.horarioDia;
+      nuevo[dia] = {
+        abre: fila.querySelector('[data-horario-abre]').value,
+        cierra: fila.querySelector('[data-horario-cierra]').value,
+        cerrado: fila.querySelector('[data-horario-cerrado]').checked,
+      };
+    });
+    horarioActual = nuevo;
+    if (negocioId) {
+      await sb.from('negocios').update({ horario_semana: nuevo }).eq('id', negocioId);
+    }
+    const ok = document.getElementById('horario-guardado-ok');
+    ok.classList.remove('hidden');
+    setTimeout(() => ok.classList.add('hidden'), 2000);
+  });
 
   async function cargarPaquetes() {
     const { data } = await sb.from('paquetes').select('*, paquete_items(*, productos(nombre))').eq('negocio_id', negocioId).order('creado_en', { ascending: false });
