@@ -87,6 +87,13 @@
       🔔 Hay pedidos nuevos — toca para verlos
     </button>
 
+    <div id="pedidos-programados-box" class="hidden bg-white rounded-lg shadow p-3 mb-4 border-l-4" style="border-color:#B8860B;">
+      <p class="font-bold text-sm mb-2">📅 Pedidos programados para días futuros
+        <span class="ayuda-btn" data-ayuda="Aquí ves los pedidos que los clientes pidieron para una fecha específica (no para hoy), agrupados por día, con los productos que van a necesitar. Te sirve para comprar o preparar con tiempo lo que se va a vender esos días.">?</span>
+      </p>
+      <div id="pedidos-programados-list" class="flex flex-col gap-3"></div>
+    </div>
+
     <div class="bg-white rounded-lg shadow p-3 mb-4">
       <p class="font-bold text-sm mb-2">Ver pedidos
         <span class="ayuda-btn" data-ayuda="Elige qué pedidos quieres ver en la lista: todos, o solo los que están en un estatus (ej. solo los que ya salieron con repartidor, o solo los que ya se entregaron). Esto no cambia los pedidos, solo filtra qué ves en pantalla.">?</span>
@@ -1306,6 +1313,63 @@
   }
   setInterval(checarPedidosNuevos, 20000);
 
+  async function cargarPedidosProgramados() {
+    const box = document.getElementById('pedidos-programados-box');
+    const list = document.getElementById('pedidos-programados-list');
+    const hoy = new Date().toISOString().slice(0, 10);
+    let consulta = sb
+      .from('pedidos')
+      .select('id, folio, fecha_entrega_deseada, clientes(nombre)')
+      .gte('fecha_entrega_deseada', hoy)
+      .order('fecha_entrega_deseada', { ascending: true })
+      .limit(100);
+    if (sesion.sucursalId) consulta = consulta.eq('sucursal_id', sesion.sucursalId);
+    const { data: pedidosProgramados, error } = await consulta;
+    if (error || !pedidosProgramados || !pedidosProgramados.length) {
+      box.classList.add('hidden');
+      return;
+    }
+    const porFecha = {};
+    for (const p of pedidosProgramados) {
+      (porFecha[p.fecha_entrega_deseada] = porFecha[p.fecha_entrega_deseada] || []).push(p);
+    }
+    const fechas = Object.keys(porFecha).sort();
+    const idsPorFecha = {};
+    for (const f of fechas) idsPorFecha[f] = porFecha[f].map(p => p.id);
+
+    // Trae los productos/paquetes de todos estos pedidos para mostrar qué se necesita cada día
+    const todosIds = pedidosProgramados.map(p => p.id);
+    const { data: itemsTodos } = await sb
+      .from('pedido_items')
+      .select('pedido_id, cantidad, productos(nombre, unidad), paquetes(nombre)')
+      .in('pedido_id', todosIds);
+
+    list.innerHTML = fechas.map(f => {
+      const pedidosDelDia = porFecha[f];
+      const fechaLegible = new Date(f + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+      const idsDelDia = new Set(pedidosDelDia.map(p => p.id));
+      const itemsDelDia = (itemsTodos || []).filter(it => idsDelDia.has(it.pedido_id));
+      const resumen = {};
+      for (const it of itemsDelDia) {
+        const nombre = it.productos?.nombre || it.paquetes?.nombre || '—';
+        const unidad = it.productos?.unidad ? (' ' + it.productos.unidad) : (it.paquetes ? ' paquete(s)' : '');
+        resumen[nombre] = (resumen[nombre] || 0) + Number(it.cantidad);
+        resumen[nombre + '__unidad'] = unidad;
+      }
+      const resumenTxt = Object.keys(resumen).filter(k => !k.endsWith('__unidad'))
+        .map(nombre => `${nombre}: ${resumen[nombre]}${resumen[nombre + '__unidad']}`)
+        .join(' · ') || 'Sin productos registrados';
+      const folios = pedidosDelDia.map(p => '#' + p.folio).join(', ');
+      return `
+        <div class="border rounded-md p-2">
+          <p class="text-sm font-bold capitalize">${fechaLegible} <span class="text-xs font-normal text-gray-500">(${pedidosDelDia.length} pedido${pedidosDelDia.length > 1 ? 's' : ''}: ${folios})</span></p>
+          <p class="text-xs text-gray-600 mt-1">${resumenTxt}</p>
+        </div>
+      `;
+    }).join('');
+    box.classList.remove('hidden');
+  }
+
   async function load() {
     let consulta = sb
       .from('pedidos')
@@ -1323,6 +1387,7 @@
       }
     }
     const { data: pedidos, error } = await consulta;
+    cargarPedidosProgramados();
 
     if (error) {
       listEl.innerHTML = '<p class="text-red-600">Error al cargar pedidos: ' + error.message + '</p>';
@@ -1357,6 +1422,7 @@
             <p class="font-bold">Folio #${pedido.folio} — ${pedido.clientes?.nombre || ''} ${pedido.origen === 'whatsapp' ? '<span class="text-[10px] font-bold text-green-700 border border-green-700 rounded px-1 py-0.5 align-middle">📱 WhatsApp</span>' : ''}</p>
             <p class="text-xs text-gray-500">${pedido.clientes?.telefono || ''} · ${fecha}</p>
             <p class="text-xs text-gray-500">${pedido.direcciones?.direccion || ''}</p>
+            ${pedido.fecha_entrega_deseada ? `<p class="text-xs font-bold" style="color:#B8860B;">📅 Programado para: ${new Date(pedido.fecha_entrega_deseada + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}</p>` : ''}
             ${pedido.tolerancia_grs ? `<p class="text-xs font-bold" style="color:#B8860B;">Cliente autorizó hasta ${pedido.tolerancia_grs} grs de más o de menos</p>` : ''}
           </div>
         </div>

@@ -152,6 +152,16 @@
         </select>
         <span class="text-xs text-gray-500 block mt-1">El peso exacto a veces no se logra sin cortar una pieza a la mitad. Esto ayuda a la carnicería a darte un corte más parejo.</span>
       </label>
+      <label class="text-sm font-bold">¿Para cuándo es tu pedido?
+        <select id="tipo-entrega-fecha" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
+          <option value="hoy" selected>Lo antes posible</option>
+          <option value="programado">Para una fecha que yo elija</option>
+        </select>
+      </label>
+      <label id="fecha-entrega-label" class="hidden text-sm font-bold">¿Qué día lo necesitas?
+        <input id="fecha-entrega" type="date" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
+        <span class="text-xs text-gray-500 block mt-1">Así la carnicería puede preparar con tiempo lo que necesites para ese día.</span>
+      </label>
       <label class="text-sm font-bold">¿Cómo vas a pagar?
         <select id="forma-pago" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
           <option value="Efectivo">Efectivo</option>
@@ -180,6 +190,7 @@
       <h2 class="font-display text-xl">¡Pedido enviado!</h2>
       <p class="text-sm text-gray-600">Tu folio es <strong id="folio-display">—</strong>.</p>
       <p class="text-lg font-bold text-primary">Total aproximado: <span id="total-aprox-display">—</span></p>
+      <p id="fecha-entrega-display" class="hidden text-sm font-bold" style="color:#B8860B;"></p>
       <p class="text-xs text-gray-500">Este costo es aproximado: puede variar unos gramos según el corte o la preparación de tu pedido. En tu nota vas a ver el peso exacto de cada producto.</p>
       <button id="close-success" class="w-full bg-primary text-white rounded-md py-2.5 text-sm font-bold mt-2">Cerrar</button>
     </div>
@@ -606,6 +617,18 @@
   el('forma-pago').addEventListener('change', actualizarCampoBillete);
   actualizarCampoBillete();
 
+  function actualizarCampoFechaEntrega() {
+    const esProgramado = el('tipo-entrega-fecha').value === 'programado';
+    el('fecha-entrega-label').classList.toggle('hidden', !esProgramado);
+  }
+  el('tipo-entrega-fecha').addEventListener('change', actualizarCampoFechaEntrega);
+  actualizarCampoFechaEntrega();
+  (function fijarFechaMinimaEntrega() {
+    const manana = new Date();
+    manana.setDate(manana.getDate() + 1);
+    el('fecha-entrega').min = manana.toISOString().slice(0, 10);
+  })();
+
   el('submit-checkout').addEventListener('click', async () => {
     const nombre = el('cliente-nombre').value.trim();
     const telefono = el('cliente-telefono').value.trim();
@@ -628,6 +651,14 @@
 
     if (!nombre || !telefono || !direccion) {
       errEl.textContent = 'Por favor completa tu nombre, WhatsApp y dirección.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const esProgramado = el('tipo-entrega-fecha').value === 'programado';
+    const fechaEntregaDeseada = esProgramado ? el('fecha-entrega').value : null;
+    if (esProgramado && !fechaEntregaDeseada) {
+      errEl.textContent = 'Por favor elige la fecha para la que quieres tu pedido.';
       errEl.classList.remove('hidden');
       return;
     }
@@ -666,7 +697,8 @@
         subtotal: productsTotal,
         costo_envio: envio,
         total: productsTotal + envio,
-        tolerancia_grs: toleranciaGrs
+        tolerancia_grs: toleranciaGrs,
+        fecha_entrega_deseada: fechaEntregaDeseada
       }).select().single();
       if (pErr) throw pErr;
 
@@ -689,14 +721,25 @@
 
       el('folio-display').textContent = '#' + pedido.folio;
       el('total-aprox-display').textContent = '$' + (productsTotal + envio).toFixed(2);
+      const fechaDisplay = el('fecha-entrega-display');
+      if (fechaEntregaDeseada) {
+        const [y, m, d] = fechaEntregaDeseada.split('-');
+        const fechaLegible = new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+        fechaDisplay.textContent = '📅 Pedido programado para: ' + fechaLegible;
+        fechaDisplay.classList.remove('hidden');
+      } else {
+        fechaDisplay.classList.add('hidden');
+      }
       el('checkout-modal').classList.add('hidden');
       el('success-modal').classList.remove('hidden');
       cart = {};
       cartPaquetes = {};
       opcionesPollo = {};
-      ['cliente-nombre', 'cliente-telefono', 'cliente-direccion', 'pedido-notas', 'billete-pago'].forEach(id => el(id).value = '');
+      ['cliente-nombre', 'cliente-telefono', 'cliente-direccion', 'pedido-notas', 'billete-pago', 'fecha-entrega'].forEach(id => el(id).value = '');
       el('forma-pago').value = 'Efectivo';
       actualizarCampoBillete();
+      el('tipo-entrega-fecha').value = 'hoy';
+      actualizarCampoFechaEntrega();
       render();
     } catch (e) {
       console.error(e);
