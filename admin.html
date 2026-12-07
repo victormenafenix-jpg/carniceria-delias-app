@@ -1233,6 +1233,52 @@
     return mensajeNotaActual.replace(/\{nombre\}/gi, primerNombre);
   }
 
+  // Convierte un texto como "$200", "200", "50%" o "25% del envío" en un monto en pesos.
+  // Si trae %, calcula ese porcentaje sobre "base". Si no, toma el primer número como monto fijo.
+  function calcularMontoDesdeTexto(texto, base) {
+    if (!texto) return null;
+    const limpio = String(texto).replace(',', '.');
+    const matchPct = limpio.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (matchPct) return (parseFloat(matchPct[1]) / 100) * (Number(base) || 0);
+    const matchNum = limpio.match(/(\d+(?:\.\d+)?)/);
+    if (matchNum) return parseFloat(matchNum[1]);
+    return null;
+  }
+
+  // Resumen en pesos del anticipo y el servicio puntual de un pedido programado: lee los
+  // campos tal como están escritos en ese momento (aunque no se hayan guardado todavía).
+  function renderResumenSeguimiento(card, pedido) {
+    const resumenEl = card.querySelector('[data-resumen-seguimiento]');
+    if (!resumenEl) return;
+    const anticipoInput = card.querySelector('[data-anticipo-monto]');
+    const anticipoPagadoInput = card.querySelector('[data-anticipo-pagado]');
+    const costoPuntualidadInput = card.querySelector('[data-costo-puntualidad]');
+    const anticipoTexto = anticipoInput ? anticipoInput.value.trim() : '';
+    const anticipoPagado = anticipoPagadoInput ? anticipoPagadoInput.checked : false;
+    const costoPuntualidadTexto = costoPuntualidadInput ? costoPuntualidadInput.value.trim() : '';
+    const usaReal = pedido.total_real != null;
+    const envio = Number(pedido.costo_envio) || 0;
+    const puntualidadMonto = pedido.requiere_puntualidad ? calcularMontoDesdeTexto(costoPuntualidadTexto, envio) : null;
+    const totalBase = usaReal ? Number(pedido.total_real) : Number(pedido.total);
+    const totalConPuntualidad = totalBase + ((puntualidadMonto && !usaReal) ? puntualidadMonto : 0);
+    const anticipoMonto = anticipoTexto ? calcularMontoDesdeTexto(anticipoTexto, totalConPuntualidad) : null;
+    let html = `<p>Total del pedido${puntualidadMonto ? ' (con servicio puntual)' : ''}: <strong>$${totalConPuntualidad.toFixed(2)}</strong></p>`;
+    if (puntualidadMonto) {
+      html += `<p class="text-gray-500">Servicio puntual: $${puntualidadMonto.toFixed(2)}${!usaReal ? ' (se suma al total al guardar el peso real)' : ' (ya incluido en el total)'}</p>`;
+    }
+    if (anticipoMonto != null) {
+      html += `<p>Anticipo (${anticipoTexto}): <strong>$${anticipoMonto.toFixed(2)}</strong></p>`;
+      if (anticipoPagado) {
+        html += `<p class="text-green-700 font-bold">Ya pagó el anticipo. Adeuda al entregar: $${Math.max(totalConPuntualidad - anticipoMonto, 0).toFixed(2)}</p>`;
+      } else {
+        html += `<p class="text-red-700 font-bold">Falta cobrarle el anticipo: $${anticipoMonto.toFixed(2)}</p>`;
+      }
+    } else {
+      html += `<p class="text-gray-400">Sin anticipo registrado.</p>`;
+    }
+    resumenEl.innerHTML = html;
+  }
+
   function renderNota(container, pedido, items, itemsPaquetes) {
     const usaReal = pedido.total_real != null;
     let filas = '';
@@ -1254,11 +1300,14 @@
       }
     }
     const envio = Number(pedido.costo_envio) || 0;
-    const total = usaReal ? Number(pedido.total_real) : Number(pedido.total);
+    const puntualidadMonto = pedido.requiere_puntualidad ? calcularMontoDesdeTexto(pedido.costo_puntualidad, envio) : null;
+    const totalBase = usaReal ? Number(pedido.total_real) : Number(pedido.total);
+    const total = totalBase + ((puntualidadMonto && !usaReal) ? puntualidadMonto : 0);
     container.innerHTML = `
       <p class="font-bold mb-1">Nota</p>
       ${filas}
       ${envio ? `<div class="flex justify-between"><span>Envío</span><span>$${envio.toFixed(2)}</span></div>` : ''}
+      ${puntualidadMonto ? `<div class="flex justify-between"><span>Servicio puntual</span><span>$${puntualidadMonto.toFixed(2)}</span></div>` : ''}
       <div class="flex justify-between font-bold border-t mt-1 pt-1"><span>Total${usaReal ? '' : ' (aprox.)'}</span><span>$${total.toFixed(2)}</span></div>
       <p class="text-xs text-gray-500 mt-2">${mensajePersonalizado(pedido)}</p>
     `;
@@ -1465,6 +1514,7 @@
             <input type="text" data-costo-puntualidad value="${pedido.costo_puntualidad || ''}" placeholder="ej. $100 extra, o 25% del envío" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
           </label>
           ` : ''}
+          <div data-resumen-seguimiento class="text-xs bg-amber-50 border rounded p-2 flex flex-col gap-0.5" style="border-color:#B8860B;"></div>
           <label class="flex items-center gap-1.5 text-xs font-bold text-green-700">
             <input type="checkbox" data-listo-anticipacion ${pedido.listo_con_anticipacion ? 'checked' : ''} class="w-3.5 h-3.5"> ✅ Ya lo tengo listo/guardado, esperando la fecha de entrega
           </label>
@@ -1489,6 +1539,7 @@
 
       if (pedido.fecha_entrega_deseada) {
         const guardadoSpan = card.querySelector('[data-seguimiento-guardado]');
+        renderResumenSeguimiento(card, pedido);
         const guardarSeguimiento = async () => {
           const payload = {
             anticipo_monto: card.querySelector('[data-anticipo-monto]').value.trim() || null,
@@ -1503,14 +1554,21 @@
             return;
           }
           Object.assign(pedido, payload);
+          renderResumenSeguimiento(card, pedido);
+          renderNota(card.querySelector('[data-nota]'), pedido, items, itemsPaquetes);
           guardadoSpan.classList.remove('hidden');
           setTimeout(() => guardadoSpan.classList.add('hidden'), 1500);
         };
-        card.querySelector('[data-anticipo-monto]').addEventListener('change', guardarSeguimiento);
+        const anticipoMontoEl = card.querySelector('[data-anticipo-monto]');
+        anticipoMontoEl.addEventListener('input', () => renderResumenSeguimiento(card, pedido));
+        anticipoMontoEl.addEventListener('change', guardarSeguimiento);
         card.querySelector('[data-anticipo-pagado]').addEventListener('change', guardarSeguimiento);
         card.querySelector('[data-listo-anticipacion]').addEventListener('change', guardarSeguimiento);
         const costoPuntualidadEl = card.querySelector('[data-costo-puntualidad]');
-        if (costoPuntualidadEl) costoPuntualidadEl.addEventListener('change', guardarSeguimiento);
+        if (costoPuntualidadEl) {
+          costoPuntualidadEl.addEventListener('input', () => renderResumenSeguimiento(card, pedido));
+          costoPuntualidadEl.addEventListener('change', guardarSeguimiento);
+        }
       }
 
       function renderEstatus() {
@@ -1608,7 +1666,8 @@
         for (const item of items) { gramosPedidosTotal += Math.round(Number(item.cantidad) * 1000); }
 
         const envio = Number(pedido.costo_envio) || 0;
-        const totalConEnvio = totalReal + envio;
+        const puntualidadMonto = pedido.requiere_puntualidad ? (calcularMontoDesdeTexto(pedido.costo_puntualidad, envio) || 0) : 0;
+        const totalConEnvio = totalReal + envio + puntualidadMonto;
         const atendidoPor = card.querySelector('[data-atendido]').value.trim();
         const repartidorNombre = card.querySelector('[data-repartidor]').value.trim();
         await sb.from('pedidos').update({
@@ -1621,6 +1680,7 @@
         pedido.repartidor_nombre = repartidorNombre;
         card.querySelector('[data-total-real]').textContent = '$' + totalConEnvio.toFixed(2);
         renderNota(card.querySelector('[data-nota]'), pedido, items, itemsPaquetes);
+        if (pedido.fecha_entrega_deseada) renderResumenSeguimiento(card, pedido);
 
         const diffPesos = totalConEnvio - Number(pedido.total);
         const diffGramos = gramosRealTotal - gramosPedidosTotal;
