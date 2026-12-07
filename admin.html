@@ -1459,6 +1459,12 @@
               <input type="checkbox" data-anticipo-pagado ${pedido.anticipo_pagado ? 'checked' : ''} class="w-3.5 h-3.5"> Ya pagó el anticipo
             </label>
           </div>
+          ${pedido.requiere_puntualidad ? `
+          <label class="text-xs text-gray-600">Costo extra por el servicio puntual (ya acordado con el cliente)
+            <span class="ayuda-btn" data-ayuda="Este pedido pidió horario puntual garantizado. Aquí anotas el costo extra que acordaste con el cliente por WhatsApp (el sistema no lo calcula ni lo cobra solo). Déjalo vacío mientras no lo hayas confirmado.">?</span>
+            <input type="text" data-costo-puntualidad value="${pedido.costo_puntualidad || ''}" placeholder="ej. $100 extra, o 25% del envío" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
+          </label>
+          ` : ''}
           <label class="flex items-center gap-1.5 text-xs font-bold text-green-700">
             <input type="checkbox" data-listo-anticipacion ${pedido.listo_con_anticipacion ? 'checked' : ''} class="w-3.5 h-3.5"> ✅ Ya lo tengo listo/guardado, esperando la fecha de entrega
           </label>
@@ -1489,6 +1495,8 @@
             anticipo_pagado: card.querySelector('[data-anticipo-pagado]').checked,
             listo_con_anticipacion: card.querySelector('[data-listo-anticipacion]').checked
           };
+          const costoPuntualidadInput = card.querySelector('[data-costo-puntualidad]');
+          if (costoPuntualidadInput) payload.costo_puntualidad = costoPuntualidadInput.value.trim() || null;
           const { error } = await sb.from('pedidos').update(payload).eq('id', pedido.id);
           if (error) {
             alert('No se pudo guardar el seguimiento: ' + error.message);
@@ -1501,6 +1509,8 @@
         card.querySelector('[data-anticipo-monto]').addEventListener('change', guardarSeguimiento);
         card.querySelector('[data-anticipo-pagado]').addEventListener('change', guardarSeguimiento);
         card.querySelector('[data-listo-anticipacion]').addEventListener('change', guardarSeguimiento);
+        const costoPuntualidadEl = card.querySelector('[data-costo-puntualidad]');
+        if (costoPuntualidadEl) costoPuntualidadEl.addEventListener('change', guardarSeguimiento);
       }
 
       function renderEstatus() {
