@@ -1257,14 +1257,15 @@
     const anticipoPagado = anticipoPagadoInput ? anticipoPagadoInput.checked : false;
     const costoPuntualidadTexto = costoPuntualidadInput ? costoPuntualidadInput.value.trim() : '';
     const usaReal = pedido.total_real != null;
-    const envio = Number(pedido.costo_envio) || 0;
-    const puntualidadMonto = pedido.requiere_puntualidad ? calcularMontoDesdeTexto(costoPuntualidadTexto, envio) : null;
-    const totalBase = usaReal ? Number(pedido.total_real) : Number(pedido.total);
-    const totalConPuntualidad = totalBase + ((puntualidadMonto && !usaReal) ? puntualidadMonto : 0);
+    const envioNormal = Number(pedido.costo_envio) || 0;
+    const puntualidadMonto = pedido.requiere_puntualidad ? calcularMontoDesdeTexto(costoPuntualidadTexto, envioNormal) : null;
+    const envioMostrado = puntualidadMonto != null ? puntualidadMonto : envioNormal;
+    // El envío del servicio puntual REEMPLAZA el envío normal (no se suman los dos).
+    const totalConPuntualidad = usaReal ? Number(pedido.total_real) : (Number(pedido.total) - envioNormal + envioMostrado);
     const anticipoMonto = anticipoTexto ? calcularMontoDesdeTexto(anticipoTexto, totalConPuntualidad) : null;
-    let html = `<p>Total del pedido${puntualidadMonto ? ' (con servicio puntual)' : ''}: <strong>$${totalConPuntualidad.toFixed(2)}</strong></p>`;
-    if (puntualidadMonto) {
-      html += `<p class="text-gray-500">Servicio puntual: $${puntualidadMonto.toFixed(2)}${!usaReal ? ' (se suma al total al guardar el peso real)' : ' (ya incluido en el total)'}</p>`;
+    let html = `<p>Total del pedido${puntualidadMonto != null ? ' (con envío de servicio puntual)' : ''}: <strong>$${totalConPuntualidad.toFixed(2)}</strong></p>`;
+    if (puntualidadMonto != null) {
+      html += `<p class="text-gray-500">Envío normal (referencia): $${envioNormal.toFixed(2)} · Envío de este pedido: $${puntualidadMonto.toFixed(2)}${!usaReal ? ' (se confirma al guardar el peso real)' : ''}</p>`;
     }
     if (anticipoMonto != null) {
       html += `<p>Anticipo (${anticipoTexto}): <strong>$${anticipoMonto.toFixed(2)}</strong></p>`;
@@ -1299,15 +1300,18 @@
         filas += `<div class="flex justify-between text-gray-500"><span>${item.productos?.nombre || ''} — ${cantidad} kg a $${precio.toFixed(2)}/kg (pedido, aún sin pesar)</span><span>$${(cantidad * precio).toFixed(2)}</span></div>`;
       }
     }
-    const envio = Number(pedido.costo_envio) || 0;
-    const puntualidadMonto = pedido.requiere_puntualidad ? calcularMontoDesdeTexto(pedido.costo_puntualidad, envio) : null;
-    const totalBase = usaReal ? Number(pedido.total_real) : Number(pedido.total);
-    const total = totalBase + ((puntualidadMonto && !usaReal) ? puntualidadMonto : 0);
+    const envioNormal = Number(pedido.costo_envio) || 0;
+    const puntualidadMonto = pedido.requiere_puntualidad ? calcularMontoDesdeTexto(pedido.costo_puntualidad, envioNormal) : null;
+    // El envío del servicio puntual REEMPLAZA el envío normal; no se suman los dos.
+    const envioMostrado = puntualidadMonto != null ? puntualidadMonto : envioNormal;
+    const total = usaReal ? Number(pedido.total_real) : (Number(pedido.total) - envioNormal + envioMostrado);
     container.innerHTML = `
       <p class="font-bold mb-1">Nota</p>
       ${filas}
-      ${envio ? `<div class="flex justify-between"><span>Envío</span><span>$${envio.toFixed(2)}</span></div>` : ''}
-      ${puntualidadMonto ? `<div class="flex justify-between"><span>Servicio puntual</span><span>$${puntualidadMonto.toFixed(2)}</span></div>` : ''}
+      ${puntualidadMonto != null
+        ? `<div class="flex justify-between text-gray-400 text-xs"><span>Envío normal (referencia)</span><span>$${envioNormal.toFixed(2)}</span></div>
+           <div class="flex justify-between"><span>Envío de este pedido (servicio puntual)</span><span>$${puntualidadMonto.toFixed(2)}</span></div>`
+        : (envioMostrado ? `<div class="flex justify-between"><span>Envío</span><span>$${envioMostrado.toFixed(2)}</span></div>` : '')}
       <div class="flex justify-between font-bold border-t mt-1 pt-1"><span>Total${usaReal ? '' : ' (aprox.)'}</span><span>$${total.toFixed(2)}</span></div>
       <p class="text-xs text-gray-500 mt-2">${mensajePersonalizado(pedido)}</p>
     `;
@@ -1509,9 +1513,9 @@
             </label>
           </div>
           ${pedido.requiere_puntualidad ? `
-          <label class="text-xs text-gray-600">Costo extra por el servicio puntual (ya acordado con el cliente)
-            <span class="ayuda-btn" data-ayuda="Este pedido pidió horario puntual garantizado. Aquí anotas el costo extra que acordaste con el cliente por WhatsApp (el sistema no lo calcula ni lo cobra solo). Déjalo vacío mientras no lo hayas confirmado.">?</span>
-            <input type="text" data-costo-puntualidad value="${pedido.costo_puntualidad || ''}" placeholder="ej. $100 extra, o 25% del envío" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
+          <label class="text-xs text-gray-600">Costo del envío por el servicio puntual (ya acordado con el cliente)
+            <span class="ayuda-btn" data-ayuda="Este pedido pidió horario puntual garantizado. Aquí anotas el costo del envío que acordaste con el cliente por WhatsApp para este pedido especial (el sistema no lo calcula ni lo cobra solo). OJO: este monto REEMPLAZA al envío normal, no se suma a él — si el envío normal es $35 y aquí pones $80, el pedido cobra $80 de envío, no $115. Déjalo vacío mientras no lo hayas confirmado.">?</span>
+            <input type="text" data-costo-puntualidad value="${pedido.costo_puntualidad || ''}" placeholder="ej. $80 (reemplaza el envío normal)" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
           </label>
           ` : ''}
           <div data-resumen-seguimiento class="text-xs bg-amber-50 border rounded p-2 flex flex-col gap-0.5" style="border-color:#B8860B;"></div>
@@ -1665,9 +1669,11 @@
         }
         for (const item of items) { gramosPedidosTotal += Math.round(Number(item.cantidad) * 1000); }
 
-        const envio = Number(pedido.costo_envio) || 0;
-        const puntualidadMonto = pedido.requiere_puntualidad ? (calcularMontoDesdeTexto(pedido.costo_puntualidad, envio) || 0) : 0;
-        const totalConEnvio = totalReal + envio + puntualidadMonto;
+        const envioNormal = Number(pedido.costo_envio) || 0;
+        const puntualidadMonto = pedido.requiere_puntualidad ? calcularMontoDesdeTexto(pedido.costo_puntualidad, envioNormal) : null;
+        // El envío del servicio puntual REEMPLAZA el envío normal; no se suman los dos.
+        const envioFinal = puntualidadMonto != null ? puntualidadMonto : envioNormal;
+        const totalConEnvio = totalReal + envioFinal;
         const atendidoPor = card.querySelector('[data-atendido]').value.trim();
         const repartidorNombre = card.querySelector('[data-repartidor]').value.trim();
         await sb.from('pedidos').update({
