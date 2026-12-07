@@ -162,6 +162,14 @@
         <input id="fecha-entrega" type="date" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
         <span class="text-xs text-gray-500 block mt-1">Así la carnicería puede preparar con tiempo lo que necesites para ese día.</span>
       </label>
+      <label id="hora-entrega-label" class="hidden text-sm font-bold">¿A qué hora, aproximadamente? (opcional)
+        <input id="hora-entrega" type="time" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
+        <span class="text-xs text-gray-500 block mt-1">Es orientativo: tu pedido puede llegar unos minutos antes o después, según cuántos pedidos haya ese día.</span>
+      </label>
+      <div id="puntualidad-check-wrap" class="hidden flex items-start gap-2">
+        <input id="requiere-puntualidad" type="checkbox" class="w-4 h-4 mt-0.5">
+        <label for="requiere-puntualidad" class="text-xs text-gray-700">Necesito que llegue justo a esa hora (ej. por un evento o fiesta). Esto puede tener un costo extra por el servicio especial — la carnicería te confirma por WhatsApp antes de cerrar tu pedido.</label>
+      </div>
       <label class="text-sm font-bold">¿Cómo vas a pagar?
         <select id="forma-pago" class="w-full border border-gray-300 rounded-md px-3 py-2 mt-1 text-sm">
           <option value="Efectivo">Efectivo</option>
@@ -620,6 +628,12 @@
   function actualizarCampoFechaEntrega() {
     const esProgramado = el('tipo-entrega-fecha').value === 'programado';
     el('fecha-entrega-label').classList.toggle('hidden', !esProgramado);
+    el('hora-entrega-label').classList.toggle('hidden', !esProgramado);
+    el('puntualidad-check-wrap').classList.toggle('hidden', !esProgramado);
+    if (!esProgramado) {
+      el('hora-entrega').value = '';
+      el('requiere-puntualidad').checked = false;
+    }
   }
   el('tipo-entrega-fecha').addEventListener('change', actualizarCampoFechaEntrega);
   actualizarCampoFechaEntrega();
@@ -657,10 +671,15 @@
 
     const esProgramado = el('tipo-entrega-fecha').value === 'programado';
     const fechaEntregaDeseada = esProgramado ? el('fecha-entrega').value : null;
+    const horaEntregaDeseada = esProgramado ? el('hora-entrega').value : null;
+    const requierePuntualidad = esProgramado && el('requiere-puntualidad').checked;
     if (esProgramado && !fechaEntregaDeseada) {
       errEl.textContent = 'Por favor elige la fecha para la que quieres tu pedido.';
       errEl.classList.remove('hidden');
       return;
+    }
+    if (requierePuntualidad) {
+      notas = (notas ? notas + '\n' : '') + '⚠️ Pide horario puntual garantizado — confirmar costo extra con el cliente antes de cerrar.';
     }
 
     const submitBtn = el('submit-checkout');
@@ -698,7 +717,9 @@
         costo_envio: envio,
         total: productsTotal + envio,
         tolerancia_grs: toleranciaGrs,
-        fecha_entrega_deseada: fechaEntregaDeseada
+        fecha_entrega_deseada: fechaEntregaDeseada,
+        hora_entrega_deseada: horaEntregaDeseada || null,
+        requiere_puntualidad: requierePuntualidad
       }).select().single();
       if (pErr) throw pErr;
 
@@ -725,7 +746,7 @@
       if (fechaEntregaDeseada) {
         const [y, m, d] = fechaEntregaDeseada.split('-');
         const fechaLegible = new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
-        fechaDisplay.textContent = '📅 Pedido programado para: ' + fechaLegible;
+        fechaDisplay.textContent = '📅 Pedido programado para: ' + fechaLegible + (horaEntregaDeseada ? ' alrededor de las ' + horaEntregaDeseada : '');
         fechaDisplay.classList.remove('hidden');
       } else {
         fechaDisplay.classList.add('hidden');

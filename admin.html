@@ -1319,7 +1319,7 @@
     const hoy = new Date().toISOString().slice(0, 10);
     let consulta = sb
       .from('pedidos')
-      .select('id, folio, fecha_entrega_deseada, clientes(nombre)')
+      .select('id, folio, fecha_entrega_deseada, hora_entrega_deseada, requiere_puntualidad, listo_con_anticipacion, anticipo_monto, anticipo_pagado, clientes(nombre)')
       .gte('fecha_entrega_deseada', hoy)
       .order('fecha_entrega_deseada', { ascending: true })
       .limit(100);
@@ -1359,11 +1359,19 @@
       const resumenTxt = Object.keys(resumen).filter(k => !k.endsWith('__unidad'))
         .map(nombre => `${nombre}: ${resumen[nombre]}${resumen[nombre + '__unidad']}`)
         .join(' · ') || 'Sin productos registrados';
-      const folios = pedidosDelDia.map(p => '#' + p.folio).join(', ');
+      const folioTxt = (p) => {
+        const marcas = [];
+        if (p.requiere_puntualidad) marcas.push('⚠️ puntual' + (p.hora_entrega_deseada ? ' ' + p.hora_entrega_deseada : ''));
+        if (p.anticipo_monto) marcas.push('anticipo ' + p.anticipo_monto + (p.anticipo_pagado ? ' ✓pagado' : ' (falta pagar)'));
+        if (p.listo_con_anticipacion) marcas.push('✅ listo');
+        return '#' + p.folio + (marcas.length ? ' (' + marcas.join(', ') + ')' : '');
+      };
+      const folios = pedidosDelDia.map(folioTxt).join(', ');
       return `
         <div class="border rounded-md p-2">
-          <p class="text-sm font-bold capitalize">${fechaLegible} <span class="text-xs font-normal text-gray-500">(${pedidosDelDia.length} pedido${pedidosDelDia.length > 1 ? 's' : ''}: ${folios})</span></p>
+          <p class="text-sm font-bold capitalize">${fechaLegible} <span class="text-xs font-normal text-gray-500">(${pedidosDelDia.length} pedido${pedidosDelDia.length > 1 ? 's' : ''})</span></p>
           <p class="text-xs text-gray-600 mt-1">${resumenTxt}</p>
+          <p class="text-xs text-gray-500 mt-1">${folios}</p>
         </div>
       `;
     }).join('');
@@ -1422,7 +1430,8 @@
             <p class="font-bold">Folio #${pedido.folio} — ${pedido.clientes?.nombre || ''} ${pedido.origen === 'whatsapp' ? '<span class="text-[10px] font-bold text-green-700 border border-green-700 rounded px-1 py-0.5 align-middle">📱 WhatsApp</span>' : ''}</p>
             <p class="text-xs text-gray-500">${pedido.clientes?.telefono || ''} · ${fecha}</p>
             <p class="text-xs text-gray-500">${pedido.direcciones?.direccion || ''}</p>
-            ${pedido.fecha_entrega_deseada ? `<p class="text-xs font-bold" style="color:#B8860B;">📅 Programado para: ${new Date(pedido.fecha_entrega_deseada + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}</p>` : ''}
+            ${pedido.fecha_entrega_deseada ? `<p class="text-xs font-bold" style="color:#B8860B;">📅 Programado para: ${new Date(pedido.fecha_entrega_deseada + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}${pedido.hora_entrega_deseada ? ' alrededor de las ' + pedido.hora_entrega_deseada : ''}</p>` : ''}
+            ${pedido.requiere_puntualidad ? `<p class="text-xs font-bold text-red-700">⚠️ Pidió horario puntual garantizado — confirma con el cliente si hay costo extra por el servicio especial</p>` : ''}
             ${pedido.tolerancia_grs ? `<p class="text-xs font-bold" style="color:#B8860B;">Cliente autorizó hasta ${pedido.tolerancia_grs} grs de más o de menos</p>` : ''}
           </div>
         </div>
@@ -1437,6 +1446,25 @@
             <input type="text" data-repartidor value="${pedido.repartidor_nombre || ''}" placeholder="nombre" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
           </label>
         </div>
+        ${pedido.fecha_entrega_deseada ? `
+        <div class="border rounded-md p-2 flex flex-col gap-2" style="border-color:#B8860B;">
+          <p class="text-xs font-bold" style="color:#B8860B;">Pedido programado — seguimiento
+            <span class="ayuda-btn" data-ayuda="Estos campos son para que tú lleves el control de este pedido especial: si pidió anticipo (y cuánto, y si ya te lo pagaron) y si ya tienes listo y guardado (ej. congelado) lo que pidió, aunque falten días para la fecha de entrega. Nada de esto se calcula solo — lo llenas tú a mano.">?</span>
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="text-xs text-gray-600">Anticipo pedido (monto o %)
+              <input type="text" data-anticipo-monto value="${pedido.anticipo_monto || ''}" placeholder="ej. $200 o 50%" class="w-full border rounded px-2 py-1 text-sm mt-0.5">
+            </label>
+            <label class="flex items-center gap-1.5 text-xs text-gray-600 mt-4">
+              <input type="checkbox" data-anticipo-pagado ${pedido.anticipo_pagado ? 'checked' : ''} class="w-3.5 h-3.5"> Ya pagó el anticipo
+            </label>
+          </div>
+          <label class="flex items-center gap-1.5 text-xs font-bold text-green-700">
+            <input type="checkbox" data-listo-anticipacion ${pedido.listo_con_anticipacion ? 'checked' : ''} class="w-3.5 h-3.5"> ✅ Ya lo tengo listo/guardado, esperando la fecha de entrega
+          </label>
+          <span data-seguimiento-guardado class="hidden text-xs text-green-700">Guardado ✓</span>
+        </div>
+        ` : ''}
         <div class="flex justify-between items-center border-t pt-2">
           <span class="text-sm">Total pedido (aprox.): <strong>$${Number(pedido.total).toFixed(2)}</strong></span>
           <span class="text-sm">Total real: <strong data-total-real>${pedido.total_real ? '$' + Number(pedido.total_real).toFixed(2) : '—'}</strong></span>
@@ -1452,6 +1480,28 @@
         </div>
       `;
       aplicarVisibilidad(card);
+
+      if (pedido.fecha_entrega_deseada) {
+        const guardadoSpan = card.querySelector('[data-seguimiento-guardado]');
+        const guardarSeguimiento = async () => {
+          const payload = {
+            anticipo_monto: card.querySelector('[data-anticipo-monto]').value.trim() || null,
+            anticipo_pagado: card.querySelector('[data-anticipo-pagado]').checked,
+            listo_con_anticipacion: card.querySelector('[data-listo-anticipacion]').checked
+          };
+          const { error } = await sb.from('pedidos').update(payload).eq('id', pedido.id);
+          if (error) {
+            alert('No se pudo guardar el seguimiento: ' + error.message);
+            return;
+          }
+          Object.assign(pedido, payload);
+          guardadoSpan.classList.remove('hidden');
+          setTimeout(() => guardadoSpan.classList.add('hidden'), 1500);
+        };
+        card.querySelector('[data-anticipo-monto]').addEventListener('change', guardarSeguimiento);
+        card.querySelector('[data-anticipo-pagado]').addEventListener('change', guardarSeguimiento);
+        card.querySelector('[data-listo-anticipacion]').addEventListener('change', guardarSeguimiento);
+      }
 
       function renderEstatus() {
         const row = card.querySelector('[data-estatus-row]');
